@@ -182,6 +182,9 @@ table.list{width:100%;border-collapse:collapse;min-width:520px}
 .chip .t{font-size:12px;color:var(--rc);font-weight:600}
 .chip .p{font-size:13px;font-weight:600}
 .chip .w{font-size:12px;color:var(--muted)}
+.block.pend,.chip.pend,.mo-chip.pend{border-left-style:dashed;background:repeating-linear-gradient(135deg,var(--rs) 0 6px,color-mix(in srgb,var(--rs) 40%,var(--surface)) 6px 12px);outline:1px dashed color-mix(in srgb,var(--rc) 60%,transparent);outline-offset:-1px}
+.tag-wait{display:inline-block;font-size:11.5px;font-weight:700;line-height:1.5;padding:0 6px;margin-right:5px;border-radius:999px;color:var(--now);background:color-mix(in srgb,var(--now) 13%,var(--surface));white-space:nowrap;vertical-align:1px}
+.legend .sw{display:inline-block;width:18px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;outline:1px dashed var(--muted);outline-offset:-1px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--muted) 30%,var(--surface)) 0 4px,var(--surface) 4px 8px)}
 .add{border:1px dashed var(--line);background:none;border-radius:7px;padding:3px 6px;font-size:12px;color:var(--muted);cursor:pointer;margin-top:auto;transition:border-color .15s,color .15s}
 .add:hover{border-color:var(--rc);color:var(--rc)}
 .none-t{font-size:12px;color:var(--muted)}
@@ -360,7 +363,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
     <button type="button" class="btn primary" id="btn-new" hidden>+ 새 예약</button>
   </div>
   <div id="schedule" class="sec"></div>
-  <p class="note" id="role-hint">회의실 예약 등록과 변경은 담당자가 합니다. 필요한 시간을 담당자에게 알려 주세요.</p>
+  <p class="note" id="role-hint">누구나 예약을 신청할 수 있습니다. 담당자가 승인하면 확정되고, 그때까지는 '승인 대기'로 표시됩니다. 변경이나 취소는 담당자에게 알려 주세요.</p>
 </section>
 
 <!-- ───────── 상조회기 대여 ───────── -->
@@ -373,7 +376,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 <!-- ───────── 담당자 ───────── -->
 <section class="sec" id="sec-admin" hidden>
   <div class="card pad" id="admin-gate">
-    <p id="gate-text">담당자 Google 계정으로 로그인하면 대여 승인, 반납 확인, 물품과 QR 관리, 회의실 예약 등록을 할 수 있습니다.</p>
+    <p id="gate-text">담당자 Google 계정으로 로그인하면 회의실 예약 승인, 대여 승인, 반납 확인, 물품과 QR 관리를 할 수 있습니다.</p>
     <button type="button" class="btn primary" id="gate-btn">담당자 로그인</button>
   </div>
   <div class="sec" id="admin-body" hidden>
@@ -410,6 +413,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
       <div class="field"><label for="f-dept">부서</label><input type="text" id="f-dept" maxlength="30" autocomplete="off"></div>
     </div>
     <div class="field"><label for="f-purpose">회의 목적</label><input type="text" id="f-purpose" maxlength="80" autocomplete="off"></div>
+    <p class="sub" id="f-note" hidden>담당자가 승인하면 확정됩니다. 예약자, 부서, 회의 목적은 예약 현황에 공개됩니다.</p>
     <p class="msg" id="f-msg" role="alert" hidden></p>
     <div class="acts">
       <button type="button" class="btn danger left" id="f-delete" hidden>예약 삭제</button>
@@ -427,6 +431,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
       <dt>일시</dt><dd id="i-when"></dd>
       <dt>예약자</dt><dd id="i-name"></dd>
       <dt>부서</dt><dd id="i-dept"></dd>
+      <dt>상태</dt><dd id="i-state"></dd>
     </dl>
     <div class="acts"><button type="button" class="btn" data-close>닫기</button></div>
   </div>
@@ -502,7 +507,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1215-8</p>
+<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1215-9</p>
 </div></div>
 
 <div id="print-area" aria-hidden="true"></div>
@@ -560,6 +565,8 @@ const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes();};
 const who=b=>[b.name,b.dept].filter(Boolean).join(" · ");
 const tsLabel=t=>{if(!t||typeof t.toDate!=="function")return "";const d=t.toDate();return dayLabel(ymd(d))+" "+hm(d.getHours()*60+d.getMinutes());};
 const byStart=(x,y)=>x.start-y.start||x.end-y.end;
+const pend=b=>b.status==="requested",firm=b=>!pend(b);
+const waitTag=b=>pend(b)?el("span",{class:"tag-wait",text:"승인 대기"}):null;
 const narrowQ=window.matchMedia("(max-width:640px)"),narrow=()=>narrowQ.matches;
 
 // 같은 회의실·같은 날짜에서 시간이 겹치는지 판단한다. 끝나는 시각과 시작 시각이 맞닿는 것은 겹침이 아니다.
@@ -596,9 +603,8 @@ document.addEventListener("focusout",ev=>{
 
 // ── 상태 ──
 let qItem=new URLSearchParams(location.search).get("item");
-const state={view:"rooms",mode:"month",date:ymd(new Date()),week:[],today:[],todayLoaded:false,
-  items:[],itemsLoaded:false,requests:[],user:null,admin:false,adminChecked:true};
-try{const v=localStorage.getItem("roomBooking.mode");if(v==="day"||v==="week"||v==="month")state.mode=v;}catch(e){}
+const state={view:"rooms",mode:"week",date:ymd(new Date()),week:[],today:[],todayLoaded:false,
+  items:[],itemsLoaded:false,requests:[],pending:[],user:null,admin:false,adminChecked:true};
 
 let db=null,auth=null;
 if(configured){const app=initializeApp(firebaseConfig);db=getFirestore(app);auth=getAuth(app);}
@@ -638,7 +644,8 @@ async function slowGuard(promise,say){
 function toBooking(id,d){
   d=d||{};const start=Number(d.start),end=Number(d.end);
   if(!roomOf(d.room)||!isYmd(d.date)||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return null;
-  return {id,room:d.room,date:d.date,start,end,name:String(d.name||""),dept:String(d.dept||""),purpose:String(d.purpose||"")};
+  return {id,room:d.room,date:d.date,start,end,name:String(d.name||""),dept:String(d.dept||""),purpose:String(d.purpose||""),
+    status:d.status==="requested"?"requested":"approved",createdAt:d.createdAt||null};
 }
 function toItem(id,d){
   d=d||{};
@@ -651,7 +658,7 @@ function toReq(id,d){
 }
 
 // ── 구독 ──
-let unsubWeek=null,weekKey=null,unsubToday=null,todayKey=null,unsubReq=null;
+let unsubWeek=null,weekKey=null,unsubToday=null,todayKey=null,unsubReq=null,unsubPend=null;
 function viewRange(){
   if(state.mode==="month"){const first=state.date.slice(0,8)+"01",d=parseYmd(first),last=ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
     return [weekStart(first),addDays(weekStart(last),6)];}
@@ -661,7 +668,7 @@ function subscribeWeek(){
   if(!db)return;
   const range=viewRange(),key=range.join("|");if(key===weekKey)return;
   weekKey=key;if(unsubWeek)unsubWeek();state.week=[];startLoading();
-  unsubWeek=onSnapshot(query(collection(db,"bookings"),where("date",">=",range[0]),where("date","<=",range[1])),snap=>{
+  unsubWeek=onSnapshot(query(collection(db,"bookings"),where("date",">=",range[0]),where("date","<=",range[1])),{includeMetadataChanges:true},snap=>{
     if(key!==weekKey)return;
     state.week=snap.docs.map(d=>toBooking(d.id,d.data())).filter(Boolean);
     if(!snap.metadata.fromCache)doneLoading();
@@ -702,7 +709,7 @@ function renderTiles(){
   ROOMS.forEach(r=>{
     const bar=$("tile-"+r.id).querySelector(".daybar"),mark=bar.querySelector("b"),sc=$("tile-"+r.id).querySelectorAll(".dayscale span");
     sc[0].textContent=hm(OPEN);sc[2].textContent=hm(CLOSE);
-    const segs=state.todayLoaded?state.today.filter(b=>b.room===r.id&&b.end>OPEN&&b.start<CLOSE).sort(byStart):[],key=JSON.stringify(segs.map(b=>[b.start,b.end]));
+    const segs=state.todayLoaded?state.today.filter(b=>firm(b)&&b.room===r.id&&b.end>OPEN&&b.start<CLOSE).sort(byStart):[],key=JSON.stringify(segs.map(b=>[b.start,b.end]));
     if(bar.dataset.k!==key){bar.dataset.k=key;bar.querySelectorAll("i").forEach(n=>n.remove());
       segs.forEach(b=>{const s0=Math.max(b.start,OPEN),e0=Math.min(b.end,CLOSE);
         bar.prepend(el("i",{style:"left:"+((s0-OPEN)/(CLOSE-OPEN)*100)+"%;width:"+((e0-s0)/(CLOSE-OPEN)*100)+"%"}));});}
@@ -712,13 +719,13 @@ function renderTiles(){
     const tile=$("tile-"+r.id),pill=tile.querySelector(".pill"),main=tile.querySelector(".main"),sub=tile.querySelector(".sub");
     tile.querySelector("h2").textContent=r.name;
     if(!state.todayLoaded){pill.className="pill wait";pill.textContent=db?"확인 중":"설정 필요";main.textContent="";sub.textContent="";return;}
-    const list=state.today.filter(b=>b.room===r.id).sort(byStart);
+    const list=state.today.filter(b=>firm(b)&&b.room===r.id).sort(byStart),waiting=state.today.filter(b=>pend(b)&&b.room===r.id).length,more=waiting?" · 승인 대기 "+waiting+"건":"";
     const cur=list.find(b=>b.start<=m&&m<b.end),next=list.find(b=>b.start>m);
     if(cur){pill.className="pill busy";pill.textContent="사용 중 · "+hm(cur.end)+"까지";main.textContent=cur.purpose;
       sub.textContent=who(cur)+(next?" / 다음 "+hm(next.start)+" "+next.purpose:"");}
     else{pill.className="pill free";pill.textContent="비어 있음";
       main.textContent=next?"다음 예약 "+span(next):"오늘 남은 예약 없음";
-      sub.textContent=next?next.purpose+" · "+who(next):"오늘 예약 "+list.length+"건";}
+      sub.textContent=next?next.purpose+" · "+who(next)+more:"오늘 예약 "+list.length+"건"+more;}
   });
 }
 
@@ -730,7 +737,7 @@ function renderRooms(force){
   if($("nav-date").value!==state.date)$("nav-date").value=state.date;
   const ws=weekStart(state.date);
   $("range-title").textContent=state.mode==="day"?fullLabel(state.date):state.mode==="month"?Number(state.date.slice(0,4))+"년 "+Number(state.date.slice(5,7))+"월":dayLabel(ws)+" ~ "+dayLabel(addDays(ws,6));
-  $("btn-new").hidden=!state.admin;$("role-hint").hidden=state.admin;syncThumbs();
+  $("btn-new").hidden=!db;$("btn-new").textContent=state.admin?"+ 새 예약":"+ 예약 신청";$("role-hint").hidden=state.admin||!db;syncThumbs();
   const sig=JSON.stringify([state.mode,state.date,state.admin,ymd(new Date()),narrow(),state.week]);
   if(!force&&sig===roomsSig){placeNow();return;}
   roomsSig=sig;
@@ -752,14 +759,14 @@ function dayView(){
   ROOMS.forEach(r=>{
     const lane=el("div",{class:"lane "+r.cls,style:"height:"+(slots*SLOT_H)+"px"});
     for(let i=0;i<slots;i++){const m=OPEN+i*STEP;
-      lane.append(manage?el("button",{class:"slot",type:"button","aria-label":r.name+" "+hm(m)+" 예약 추가",text:"+ "+hm(m)+" 예약",
+      lane.append(db?el("button",{class:"slot",type:"button","aria-label":r.name+" "+hm(m)+(manage?" 예약 추가":" 예약 신청"),text:"+ "+hm(m)+(manage?" 예약":" 예약 신청"),
         onclick:()=>openForm({room:r.id,date,start:m,end:Math.min(m+60,CLOSE)})}):el("div",{class:"slot"}));}
     list.filter(b=>b.room===r.id).forEach(b=>{
       const s=Math.max(b.start,OPEN),e=Math.min(b.end,CLOSE);if(e<=s)return;
       const short=e-s<=STEP;
-      lane.append(el("button",{class:"block"+(short?" short":""),type:"button",title:span(b)+" "+b.purpose+" ("+who(b)+")",
+      lane.append(el("button",{class:"block"+(short?" short":"")+(pend(b)?" pend":""),type:"button",title:(pend(b)?"승인 대기 · ":"")+span(b)+" "+b.purpose+" ("+who(b)+")",
         style:"top:"+((s-OPEN)/STEP*SLOT_H+1)+"px;height:"+((e-s)/STEP*SLOT_H-2)+"px",onclick:()=>openBooking(b)},
-        el("span",{class:"t",text:short?hm(b.start):span(b)}),el("span",{class:"p",text:b.purpose}),short?null:el("span",{class:"w",text:who(b)})));
+        el("span",{class:"t"},waitTag(b),short?hm(b.start):span(b)),el("span",{class:"p",text:b.purpose}),short?null:el("span",{class:"w",text:who(b)})));
     });
     body.append(lane);
   });
@@ -771,11 +778,11 @@ function dayView(){
     table.append(el("thead",null,el("tr",null,["시간","회의실","회의 목적","예약자","부서"].map(h=>el("th",{scope:"col",text:h})))));
     table.append(el("tbody",null,list.map(b=>{const r=roomOf(b.room);
       return el("tr",{class:r.cls},el("td",{class:"nw",text:span(b)}),el("td",null,el("span",{class:"dot"}),r.name),
-        el("td",null,el("button",{class:"link",type:"button",text:b.purpose||"(목적 미기재)",onclick:()=>openBooking(b)})),
+        el("td",null,waitTag(b),el("button",{class:"link",type:"button",text:b.purpose||"(목적 미기재)",onclick:()=>openBooking(b)})),
         el("td",{text:b.name}),el("td",{text:b.dept}));})));
   }
   const listCard=el("section",{class:"card"},el("div",{class:"list-wrap"},table),
-    list.length?null:el("p",{class:"empty",text:manage?"이 날은 예약이 없습니다. 시간표의 빈 칸을 누르거나 '새 예약'으로 등록하세요.":"이 날은 예약이 없습니다."}));
+    list.length?null:el("p",{class:"empty",text:manage?"이 날은 예약이 없습니다. 시간표의 빈 칸을 누르거나 '새 예약'으로 등록하세요.":db?"이 날은 예약이 없습니다. 시간표의 빈 칸을 누르거나 '예약 신청'으로 신청하세요.":"이 날은 예약이 없습니다."}));
   return [grid,listCard];
 }
 
@@ -786,10 +793,10 @@ function weekView(){
     const list=state.week.filter(b=>b.date===d).sort((x,y)=>byStart(x,y)||x.room.localeCompare(y.room));
     return el("div",{class:"wl-day"+(d===today?" today":"")},
       el("button",{class:"wl-h",type:"button","aria-label":dayLabel(d)+" 일간 보기",onclick:()=>{state.date=d;setMode("day");}},dayLabel(d),d===today?el("small",{text:"오늘"}):null),
-      list.map(b=>el("button",{class:"chip "+roomOf(b.room).cls,type:"button",onclick:()=>openBooking(b)},
-        el("span",{class:"t",text:roomOf(b.room).name+" "+span(b)}),el("span",{class:"p",text:b.purpose}),el("span",{class:"w",text:who(b)}))),
+      list.map(b=>el("button",{class:"chip "+roomOf(b.room).cls+(pend(b)?" pend":""),type:"button",onclick:()=>openBooking(b)},
+        el("span",{class:"t"},waitTag(b),roomOf(b.room).name+" "+span(b)),el("span",{class:"p",text:b.purpose}),el("span",{class:"w",text:who(b)}))),
       list.length?null:el("span",{class:"none-t",text:"예약 없음"}),
-      manage?el("button",{class:"add",type:"button","aria-label":dayLabel(d)+" 예약 추가",text:"+ 예약",onclick:()=>openForm({room:ROOMS[0].id,date:d,start:9*60,end:10*60})}):null);
+      db?el("button",{class:"add",type:"button","aria-label":dayLabel(d)+(manage?" 예약 추가":" 예약 신청"),text:manage?"+ 예약":"+ 예약 신청",onclick:()=>openForm({room:ROOMS[0].id,date:d,start:9*60,end:10*60})}):null);
   }))];
   const g=el("div",{class:"week"});
   g.append(el("div",{class:"c0 r0","aria-hidden":"true"}));
@@ -801,10 +808,10 @@ function weekView(){
     days.forEach(d=>{
       const list=state.week.filter(b=>b.room===r.id&&b.date===d).sort(byStart);
       const cell=el("div",{class:"wk-cell "+r.cls+(d===today?" today":"")},
-        list.map(b=>el("button",{class:"chip",type:"button",onclick:()=>openBooking(b)},
-          el("span",{class:"t",text:span(b)}),el("span",{class:"p",text:b.purpose}),el("span",{class:"w",text:who(b)}))));
+        list.map(b=>el("button",{class:"chip"+(pend(b)?" pend":""),type:"button",onclick:()=>openBooking(b)},
+          el("span",{class:"t"},waitTag(b),span(b)),el("span",{class:"p",text:b.purpose}),el("span",{class:"w",text:who(b)}))));
       if(!list.length)cell.append(el("span",{class:"none-t",text:"예약 없음"}));
-      if(manage)cell.append(el("button",{class:"add",type:"button","aria-label":dayLabel(d)+" "+r.name+" 예약 추가",text:"+ 예약",
+      if(db)cell.append(el("button",{class:"add",type:"button","aria-label":dayLabel(d)+" "+r.name+(manage?" 예약 추가":" 예약 신청"),text:manage?"+ 예약":"+ 예약 신청",
         onclick:()=>openForm({room:r.id,date:d,start:9*60,end:10*60})}));
       g.append(cell);
     });
@@ -822,12 +829,13 @@ function monthView(){
         onclick:ev=>{if(narrow()&&!ev.target.closest("button"))toDay(d)();}},
       el("button",{class:"mo-d",type:"button","aria-label":dayLabel(d)+" 시간표 보기, 예약 "+list.length+"건",
         text:(dt.getDate()===1||i===0)&&!narrow()?(dt.getMonth()+1)+"/"+dt.getDate():String(dt.getDate()),onclick:toDay(d)}),
-      el("div",{class:"mo-list"},list.slice(0,MAX).map(x=>el("button",{class:"mo-chip "+roomOf(x.room).cls,type:"button",
-        title:roomOf(x.room).name+" "+span(x)+" "+x.purpose+" ("+who(x)+")",onclick:()=>openBooking(x)},el("b",{text:hm(x.start)}),x.purpose)),
+      el("div",{class:"mo-list"},list.slice(0,MAX).map(x=>el("button",{class:"mo-chip "+roomOf(x.room).cls+(pend(x)?" pend":""),type:"button",
+        title:(pend(x)?"승인 대기 · ":"")+roomOf(x.room).name+" "+span(x)+" "+x.purpose+" ("+who(x)+")",onclick:()=>openBooking(x)},el("b",{text:hm(x.start)}),x.purpose)),
       list.length>MAX?el("button",{class:"mo-more",type:"button","data-n":"+"+(list.length-MAX),text:"+"+(list.length-MAX)+"건 더 보기",onclick:toDay(d)}):null)));
   }
   const legend=el("div",{class:"legend"},ROOMS.map(r=>el("span",{class:"rm "+r.cls},el("span",{class:"dot"}),r.name)),
-    el("span",{text:state.admin?"날짜를 누르면 그날 시간표에서 예약을 등록합니다.":"날짜를 누르면 그날 시간표를 봅니다."}));
+    el("span",null,el("span",{class:"sw"}),"승인 대기"),
+    el("span",{text:state.admin?"날짜를 누르면 그날 시간표에서 예약을 등록합니다.":"날짜를 누르면 그날 시간표에서 예약을 신청합니다."}));
   return [el("section",{class:"card","aria-label":"월간 예약 현황"},legend,el("div",{class:"scroller"},g))];
 }
 function placeNow(){
@@ -841,13 +849,16 @@ const F={room:$("f-room"),date:$("f-date"),start:$("f-start"),end:$("f-end"),nam
 F.room.replaceChildren.apply(F.room,ROOMS.map(r=>el("option",{value:r.id,text:r.name})));
 for(let m=OPEN;m<CLOSE;m+=STEP)F.start.append(el("option",{value:m,text:hm(m)}));
 for(let m=OPEN+STEP;m<=CLOSE;m+=STEP)F.end.append(el("option",{value:m,text:hm(m)}));
-let editing=null,busy=false;
+let editing=null,editPend=false,busy=false;
 function showMsg(id,t){const n=$(id);n.hidden=!t;n.textContent=t||"";}
 const formMsg=t=>showMsg("f-msg",t);
-function disarm(){const d=$("f-delete");d.classList.remove("solid");d.textContent="예약 삭제";}
+// 담당자가 승인 대기 신청을 열면 저장이 곧 승인, 삭제가 곧 반려다. 담당자가 아니면 저장은 신청이다.
+const saveLabel=()=>!state.admin?"신청하기":editPend?"승인":"예약 저장",delLabel=()=>editPend?"반려":"예약 삭제";
+function disarm(){const d=$("f-delete");d.classList.remove("solid");d.textContent=delLabel();}
 function openForm(b){
-  editing=b.id||null;
-  $("f-title").textContent=editing?"예약 수정":"새 예약";
+  editing=state.admin&&b.id?b.id:null;editPend=!!editing&&pend(b);
+  $("f-title").textContent=!state.admin?"예약 신청":editPend?"예약 신청 검토":editing?"예약 수정":"새 예약";
+  $("f-save").textContent=saveLabel();$("f-note").hidden=state.admin;
   F.room.value=b.room||ROOMS[0].id;F.date.value=b.date||state.date;
   F.start.value=String(Math.min(Math.max(b.start!=null?b.start:9*60,OPEN),CLOSE-STEP));
   F.end.value=String(Math.min(Math.max(b.end!=null?b.end:10*60,OPEN+STEP),CLOSE));
@@ -860,16 +871,18 @@ function readForm(){
     name:F.name.value.trim(),dept:F.dept.value.trim(),purpose:F.purpose.value.trim()};
 }
 function clashText(c){
-  return roomOf(c.room).name+"은(는) "+dayLabel(c.date)+" "+span(c)+"에 이미 예약이 있습니다("+(c.purpose||"목적 미기재")+", "+who(c)+"). 다른 시간이나 회의실을 고르세요.";
+  return roomOf(c.room).name+"은(는) "+dayLabel(c.date)+" "+span(c)+"에 "+(pend(c)?"먼저 들어온 신청이 승인을 기다리고 있습니다(":"이미 예약이 있습니다(")+(c.purpose||"목적 미기재")+", "+who(c)+"). 다른 시간이나 회의실을 고르세요.";
 }
+// 담당자의 등록·승인은 확정된 예약과만 겹침을 본다. 신청은 승인 대기 중인 신청과도 겹칠 수 없다.
+const clashOf=(list,b)=>list.find(x=>overlaps(x,b)&&(firm(x)||!state.admin));
 function known(){const m=new Map();state.today.concat(state.week).forEach(b=>m.set(b.id,b));return Array.from(m.values());}
 function hint(){
   const b=readForm();if(!isYmd(b.date)||b.end<=b.start){formMsg(b.end<=b.start?"종료 시각을 시작 시각보다 늦게 고르세요.":"");return;}
-  const c=known().find(x=>overlaps(x,b));formMsg(c?clashText(c):"");
+  const c=clashOf(known(),b);formMsg(c?clashText(c):"");
 }
 F.start.addEventListener("change",()=>{const s=Number(F.start.value);if(Number(F.end.value)<=s)F.end.value=String(Math.min(s+60,CLOSE));hint();});
 [F.room,F.date,F.end].forEach(n=>n.addEventListener("change",hint));
-function setBusy(v){busy=v;$("f-save").disabled=v;$("f-delete").disabled=v;$("f-save").textContent=v?"저장 중":"예약 저장";}
+function setBusy(v){busy=v;$("f-save").disabled=v;$("f-delete").disabled=v;$("f-save").textContent=v?"저장 중":saveLabel();}
 
 $("form").addEventListener("submit",async ev=>{
   ev.preventDefault();if(busy||!db)return;
@@ -880,34 +893,40 @@ $("form").addEventListener("submit",async ev=>{
   if(!b.name){formMsg("예약자 이름을 적으세요.");F.name.focus();return;}
   if(!b.dept){formMsg("부서를 적으세요.");F.dept.focus();return;}
   if(!b.purpose){formMsg("회의 목적을 적으세요.");F.purpose.focus();return;}
+  const admin=state.admin;
+  if(!admin&&b.date<ymd(new Date())){formMsg("지난 날짜는 신청할 수 없습니다.");F.date.focus();return;}
   setBusy(true);
   try{
     // 저장 직전에 그 날짜의 예약을 서버에서 다시 읽어 겹침을 확인한다.
     const snap=await getDocs(query(collection(db,"bookings"),where("date","==",b.date)));
-    const clash=snap.docs.map(d=>toBooking(d.id,d.data())).filter(Boolean).find(x=>overlaps(x,b));
+    const clash=clashOf(snap.docs.map(d=>toBooking(d.id,d.data())).filter(Boolean),b);
     if(clash){formMsg(clashText(clash));return;}
     const ref=editing?doc(db,"bookings",editing):doc(collection(db,"bookings"));
-    await slowGuard(setDoc(ref,{room:b.room,date:b.date,start:b.start,end:b.end,name:b.name,dept:b.dept,purpose:b.purpose,updatedAt:serverTimestamp()}),formMsg);
-    $("dlg-form").close();toast(editing?"예약을 수정했습니다.":"예약을 저장했습니다.");
+    const core={room:b.room,date:b.date,start:b.start,end:b.end,name:b.name,dept:b.dept,purpose:b.purpose};
+    if(admin)await slowGuard(setDoc(ref,Object.assign(core,{status:"approved",updatedAt:serverTimestamp()}),{merge:true}),formMsg);
+    else await slowGuard(setDoc(ref,Object.assign(core,{status:"requested",createdAt:serverTimestamp()})),formMsg);
+    $("dlg-form").close();
+    if(admin)toast(editPend?"예약 신청을 승인했습니다.":editing?"예약을 수정했습니다.":"예약을 저장했습니다.");
+    else showDone("예약 신청이 접수되었습니다","담당자가 승인하면 확정됩니다. 그때까지 예약 현황에 '승인 대기'로 표시됩니다.");
     state.date=b.date;subscribeWeek();renderRooms();
   }catch(e){formMsg(errText(e));}
   finally{setBusy(false);}
 });
 $("f-delete").addEventListener("click",async()=>{
   const d=$("f-delete");if(busy||!editing||!db)return;
-  if(!d.classList.contains("solid")){d.classList.add("solid");d.textContent="삭제 확인";formMsg("한 번 더 누르면 이 예약을 삭제합니다.");return;}
+  if(!d.classList.contains("solid")){d.classList.add("solid");d.textContent=editPend?"반려 확인":"삭제 확인";formMsg(editPend?"한 번 더 누르면 이 신청을 반려하고 지웁니다.":"한 번 더 누르면 이 예약을 삭제합니다.");return;}
   setBusy(true);
-  try{await slowGuard(deleteDoc(doc(db,"bookings",editing)),formMsg);$("dlg-form").close();toast("예약을 삭제했습니다.");}
+  try{await slowGuard(deleteDoc(doc(db,"bookings",editing)),formMsg);$("dlg-form").close();toast(editPend?"예약 신청을 반려했습니다.":"예약을 삭제했습니다.");}
   catch(e){disarm();formMsg(errText(e));}
   finally{setBusy(false);}
 });
 function openInfo(b){
   $("i-title").textContent=b.purpose||"(목적 미기재)";
   $("i-room").textContent=roomOf(b.room).name;$("i-when").textContent=fullLabel(b.date)+" "+span(b);
-  $("i-name").textContent=b.name;$("i-dept").textContent=b.dept;
+  $("i-name").textContent=b.name;$("i-dept").textContent=b.dept;$("i-state").textContent=pend(b)?"승인 대기 (담당자가 승인하면 확정됩니다)":"확정";
   $("dlg-info").showModal();
 }
-function setMode(v){state.mode=v;try{localStorage.setItem("roomBooking.mode",v);}catch(e){}subscribeWeek();renderRooms();}
+function setMode(v){state.mode=v;subscribeWeek();renderRooms();}
 function go(n){state.date=state.mode==="month"?addMonths(state.date,n):addDays(state.date,n*(state.mode==="week"?7:1));subscribeWeek();renderRooms();}
 $("view-day").addEventListener("click",()=>setMode("day"));
 $("view-week").addEventListener("click",()=>setMode("week"));
@@ -1071,26 +1090,51 @@ function reqCard(r){
       el("dt",{text:"신청 일시"}),el("dd",{text:tsLabel(r.createdAt)})),
     el("div",{class:"acts"},acts));
 }
+async function approveBooking(b){
+  const snap=await getDocs(query(collection(db,"bookings"),where("date","==",b.date)));
+  const list=snap.docs.map(d=>toBooking(d.id,d.data())).filter(Boolean);
+  if(!list.some(x=>x.id===b.id&&pend(x)))throw userErr("이미 처리된 신청입니다. 화면을 새로 고치세요.");
+  const clash=list.find(x=>firm(x)&&overlaps(x,b));
+  if(clash)throw userErr(clashText(clash));
+  await updateDoc(doc(db,"bookings",b.id),{status:"approved",updatedAt:serverTimestamp()});
+  return b.name+" 님의 회의실 예약을 승인했습니다.";
+}
+function bookingCard(b){
+  const room=roomOf(b.room).name,when=dayLabel(b.date)+" "+span(b);
+  return el("article",{class:"req"},
+    el("div",{class:"room-row"},el("h3",{text:"회의실 예약 · "+room}),el("span",{class:"pill wait",text:"승인 대기"})),
+    el("dl",{class:"info"},
+      el("dt",{text:"일시"}),el("dd",{text:when}),
+      el("dt",{text:"예약자"}),el("dd",{text:who(b)}),
+      el("dt",{text:"회의 목적"}),el("dd",{text:b.purpose||"(목적 미기재)"}),
+      el("dt",{text:"신청 일시"}),el("dd",{text:tsLabel(b.createdAt)})),
+    el("div",{class:"acts"},
+      el("button",{class:"btn danger",type:"button",text:"반려",onclick:()=>openConfirm({title:"예약 신청 반려",text:b.name+" 님의 "+room+" "+when+" 예약 신청을 반려하고 지웁니다.",ok:"반려",danger:true,
+        run:async()=>{await deleteDoc(doc(db,"bookings",b.id));return "예약 신청을 반려했습니다.";}})}),
+      el("button",{class:"btn",type:"button",text:"내용 고치기",onclick:()=>openForm(b)}),
+      el("button",{class:"btn primary",type:"button",text:"승인",onclick:()=>openConfirm({title:"예약 승인",text:room+" "+when+" · "+who(b)+" · "+(b.purpose||"목적 미기재")+" 예약을 확정합니다.",ok:"승인",run:()=>approveBooking(b)})})));
+}
 let adminSig="";
 function renderAdmin(){
   const gate=$("admin-gate"),body=$("admin-body");
   const todo=state.admin?state.requests.filter(r=>r.status==="requested"||(r.status==="approved"&&reqState(r)[0]==="반납 확인 대기")):[];
-  const badge=$("admin-badge");badge.hidden=!todo.length;badge.textContent=String(todo.length);syncThumbs();
+  const waiting=state.admin?state.pending.slice().sort((x,y)=>x.date.localeCompare(y.date)||byStart(x,y)):[],count=todo.length+waiting.length;
+  const badge=$("admin-badge");badge.hidden=!count;badge.textContent=String(count);syncThumbs();
   $("auth-btn").hidden=!db;$("auth-btn").textContent=state.user?"로그아웃":"담당자 로그인";
   gate.hidden=state.admin;body.hidden=!state.admin;
   if(!state.admin){
     $("gate-text").textContent=!db?"Firebase 설정을 마치면 담당자 로그인을 쓸 수 있습니다. (설치안내 5단계)"
-      :!state.user?"담당자 Google 계정으로 로그인하면 대여 승인, 반납 확인, 물품과 QR 관리, 회의실 예약 등록을 할 수 있습니다."
+      :!state.user?"담당자 Google 계정으로 로그인하면 회의실 예약 승인, 대여 승인, 반납 확인, 물품과 QR 관리를 할 수 있습니다."
       :!state.adminChecked?"권한을 확인하는 중입니다."
       :(state.user.email||"이")+" 계정은 담당자로 등록되어 있지 않습니다. Firebase 보안 규칙에 적은 담당자 주소를 확인하세요. (설치안내 3단계)";
     $("gate-btn").hidden=!db;$("gate-btn").textContent=state.user?"로그아웃":"담당자 로그인";
     adminSig="";return;
   }
-  const sig=JSON.stringify([state.items,state.requests.map(r=>[r.id,r.status,r.name,r.itemName,r.returnedAt&&r.returnedAt.seconds])]);
+  const sig=JSON.stringify([state.items,state.requests.map(r=>[r.id,r.status,r.name,r.itemName,r.returnedAt&&r.returnedAt.seconds]),waiting.map(b=>[b.id,b.room,b.date,b.start,b.end,b.name,b.dept,b.purpose])]);
   if(sig===adminSig)return;adminSig=sig;
   const out=state.requests.filter(r=>r.status==="approved"&&reqState(r)[0]==="대여 중");
   const fill=(id,arr,empty)=>{const n=$(id);n.replaceChildren.apply(n,arr.length?arr:[el("p",{class:"sub",text:empty})]);};
-  fill("admin-todo",todo.map(reqCard),"처리할 신청이 없습니다.");
+  fill("admin-todo",waiting.map(bookingCard).concat(todo.map(reqCard)),"처리할 신청이 없습니다.");
   fill("admin-out",out.map(reqCard),"대여 중인 물품이 없습니다.");
   fill("admin-items",state.items.map(it=>{const st=ITEM_STATE[it.status]||["확인 필요","wait"];
     return el("div",{class:"req"},el("div",{class:"rowline"},
@@ -1254,13 +1298,18 @@ if(!configured){
   if(LOCAL_FILE)loginMsg("내 컴퓨터에 저장된 파일을 직접 연 화면입니다. 예약 조회는 되지만 담당자 로그인과 QR은 사이트 주소(https://…github.io/…)로 접속해야 동작합니다.");
   setInterval(()=>{subscribeToday();renderTiles();renderRooms();},30000);
   onAuthStateChanged(auth,user=>{
-    state.user=user;state.admin=false;state.adminChecked=!user;state.requests=[];if(user)loginMsg("");
+    state.user=user;state.admin=false;state.adminChecked=!user;state.requests=[];state.pending=[];if(user)loginMsg("");
     if(unsubReq){unsubReq();unsubReq=null;}
+    if(unsubPend){unsubPend();unsubPend=null;}
     if(user){
       // 대여 신청서는 담당자만 읽을 수 있다. 읽히면 담당자, 거부되면 일반 계정이다.
       unsubReq=onSnapshot(query(collection(db,"requests"),orderBy("createdAt","desc"),limit(100)),snap=>{
         state.admin=true;state.adminChecked=true;
         state.requests=snap.docs.map(d=>toReq(d.id,d.data()));renderAll();
+        // 날짜와 상관없이 승인을 기다리는 회의실 예약 신청을 모두 모은다.
+        if(!unsubPend)unsubPend=onSnapshot(query(collection(db,"bookings"),where("status","==","requested")),ps=>{
+          state.pending=ps.docs.map(d=>toBooking(d.id,d.data())).filter(Boolean);renderAdmin();
+        },()=>{});
       },()=>{state.admin=false;state.adminChecked=true;renderAll();});
     }
     renderAll();
