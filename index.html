@@ -43,7 +43,7 @@ a{color:var(--accent)}
 @keyframes toast-in{from{opacity:0;transform:translate(-50%,12px)}}
 
 /* ── 현황판 ── */
-.hero{position:relative;color:var(--hero-ink);background:linear-gradient(135deg,var(--hero-0),var(--hero-1)) center/cover;overflow:hidden;padding-bottom:46px}
+.hero{position:relative;color:var(--hero-ink);-webkit-font-smoothing:antialiased;background:linear-gradient(135deg,var(--hero-0),var(--hero-1)) center/cover;overflow:hidden;padding-bottom:46px}
 #bg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hero-in{position:relative;max-width:1120px;margin:0 auto;padding:18px 16px 0;display:flex;flex-direction:column;gap:18px}
 .hero-in>*{animation:rise .7s var(--ease) both}
@@ -68,7 +68,7 @@ a{color:var(--accent)}
 .room-row{display:flex;align-items:center;justify-content:space-between;gap:8px 10px;flex-wrap:wrap}
 .room h2{font:700 17px/1.2 var(--display);margin:0;display:flex;align-items:center;gap:8px}
 .room h2::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--rc)}
-.room .main{font-weight:600;overflow-wrap:anywhere;min-height:1.55em}
+.room .main{font-weight:500;font-size:16.5px;letter-spacing:.01em;overflow-wrap:anywhere;min-height:1.55em}
 .room .sub{color:var(--hero-muted);min-height:1.55em}
 .daybar{position:relative;height:8px;border-radius:999px;background:rgba(255,255,255,.13);margin-top:6px;overflow:hidden}
 .daybar i{position:absolute;top:0;bottom:0;background:var(--rc);border-radius:2px;transform-origin:left;animation:grow .9s .35s var(--ease) both}
@@ -81,7 +81,7 @@ a{color:var(--accent)}
 .steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;counter-reset:s}
 .steps li{counter-increment:s;background:var(--glass);border:1px solid var(--glass-line);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--hero-muted);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .steps li::before{content:counter(s);display:inline-block;width:22px;height:22px;border-radius:50%;background:#f3f7fb;color:#0a1826;font:500 12px/22px var(--num);text-align:center;margin-right:8px}
-.steps b{font-weight:600;color:var(--hero-ink)}
+.steps b{font-weight:500;color:var(--hero-ink)}
 .enter-h{animation:rise .5s var(--ease) both!important}
 
 /* ── 본문 종이 ── */
@@ -501,6 +501,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1215-7</p>
 </div></div>
 
 <div id="print-area" aria-hidden="true"></div>
@@ -535,7 +536,7 @@ const ROOMS=[{id:"large",name:"대회의실",cls:"a"},{id:"small",name:"소회�
 const OPEN=8*60, CLOSE=20*60, STEP=30, SLOT_H=34;
 const RENT_DAYS=3; // 대여 신청서의 반납 예정일 기본값: 사용 시작일 + 3일
 // 담당자 화면의 '기본 물품 한 번에 추가' 버튼이 만드는 목록. 화면에는 이 순서대로 나온다.
-const DEFAULT_ITEMS=["소방서기 1호","소방서기 2호 (예비)","충남도기 1호","소방청기 1호"];
+const DEFAULT_ITEMS=["소방서기 1호","소방서기 2호 (예비)","충남도기 1호","소방본부장기 1호"];
 
 window.__started=true;
 const DOW=["일","월","화","수","목","금","토"];
@@ -575,6 +576,22 @@ function el(tag,attrs){
 }
 const $=id=>document.getElementById(id);
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
+
+// 아이폰·아이패드는 입력칸을 누를 때 화면을 확대한 뒤 되돌리지 않는 경우가 있다.
+// 입력이 끝나거나 창이 닫히면 화면 배율을 1로 되돌린다. (사용자가 평소에 두 손가락으로 확대하는 것은 막지 않는다)
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const vpMeta=document.querySelector('meta[name="viewport"]'),VP=vpMeta?vpMeta.getAttribute("content"):"";
+let zoomTimer=null;
+function resetZoom(){
+  if(!IOS||!vpMeta||!window.visualViewport||window.visualViewport.scale<1.02)return;
+  vpMeta.setAttribute("content",VP+", maximum-scale=1");
+  clearTimeout(zoomTimer);zoomTimer=setTimeout(()=>vpMeta.setAttribute("content",VP),400);
+}
+document.querySelectorAll("dialog").forEach(d=>d.addEventListener("close",()=>setTimeout(resetZoom,60)));
+document.addEventListener("focusout",ev=>{
+  if(!ev.target.matches||!ev.target.matches("input,select,textarea"))return;
+  setTimeout(()=>{const a=document.activeElement;if(!a||!a.matches("input,select,textarea"))resetZoom();},120);
+});
 
 // ── 상태 ──
 let qItem=new URLSearchParams(location.search).get("item");
