@@ -16,7 +16,9 @@
 --room-a:#93a6ff;--room-a-soft:#1f2a55;--room-b:#eaa85a;--room-b-soft:#3d2f1c;--now:#ff7067;--ok:#5fcf8c;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.28)}}
 :root{--hero-0:#0a1826;--hero-1:#11303a;--hero-ink:#f3f7fb;--hero-muted:rgba(243,247,251,.72);--glass:rgba(255,255,255,.08);--glass-line:rgba(255,255,255,.18);--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box}
-html,body{margin:0}
+html,body{margin:0;max-width:100%;overflow-x:hidden}
+@supports (overflow:clip){html,body{overflow-x:clip}}
+img,canvas,table,input,select,button,dialog{max-width:100%}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.55 var(--body);font-variant-numeric:tabular-nums}
 button,input,select{font:inherit;color:inherit}
 a{color:var(--accent)}
@@ -27,8 +29,8 @@ a{color:var(--accent)}
 /* 움직임 */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes fade{from{opacity:0}}
-@keyframes slide-l{from{opacity:0;transform:translateX(28px)}}
-@keyframes slide-r{from{opacity:0;transform:translateX(-28px)}}
+@keyframes slide-l{from{opacity:0;transform:translateX(14px)}}
+@keyframes slide-r{from{opacity:0;transform:translateX(-14px)}}
 @keyframes pop{from{opacity:0;transform:translateY(5px) scale(.97)}}
 @keyframes grow{from{transform:scaleX(0)}}
 @keyframes ping{0%{box-shadow:0 0 0 0 var(--ping)}70%,100%{box-shadow:0 0 0 9px transparent}}
@@ -82,7 +84,8 @@ a{color:var(--accent)}
 
 /* ── 본문 종이 ── */
 .sheet{position:relative;background:var(--bg);border-radius:26px 26px 0 0;margin-top:-26px;animation:rise .7s .25s var(--ease) both}
-.page{max-width:1120px;margin:0 auto;padding:22px 16px 56px;display:flex;flex-direction:column;gap:18px}
+.page{max-width:1120px;margin:0 auto;padding:22px 16px 56px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.page>*,.sec>*{min-width:0}
 .sec{display:flex;flex-direction:column;gap:16px}
 .sec.enter{animation:rise .4s var(--ease) both}
 .sec h2{font:700 18px/1.3 var(--display);margin:8px 0 0}
@@ -224,14 +227,16 @@ table.list{width:100%;border-collapse:collapse;min-width:520px}
 dialog{border:0;border-radius:20px;background:var(--surface);color:var(--ink);padding:0;width:min(480px,calc(100vw - 32px));max-height:calc(100% - 32px);box-shadow:0 24px 60px rgba(8,16,28,.38)}
 dialog[open]{animation:dlg-in .28s var(--ease)}
 dialog::backdrop{background:rgba(8,14,22,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:fade .22s}
-.dlg{display:flex;flex-direction:column;gap:14px;padding:22px}
+.dlg{display:flex;flex-direction:column;gap:14px;padding:22px;min-width:0}
 .dlg h2{font:700 19px/1.3 var(--display);margin:0;overflow-wrap:anywhere}
 .dlg p{margin:0}
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .field label{font-size:13px;color:var(--muted);font-weight:500}
 .field input,.field select{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 11px;width:100%;min-width:0;transition:border-color .2s,box-shadow .2s}
 .field input:focus,.field select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;min-height:2.7em;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
 .msg{margin:0;font-size:14px;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--now) 11%,var(--surface));color:var(--ink);border-left:4px solid var(--now);animation:pop .25s var(--ease)}
 .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .acts .left{margin-right:auto}
@@ -266,7 +271,11 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
   .mo-chip b{display:none}
   .mo-more{font-size:0;padding:0;text-decoration:none;pointer-events:none;line-height:1}
   .mo-more::after{content:attr(data-n);font-size:11px}
-  dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:24px 24px 0 0}
+  dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:24px 24px 0 0;overflow-x:hidden}
+  .dlg{padding:20px 16px}
+  .dayscale span:nth-child(2){display:none}
+  .hero .pill{white-space:normal;word-break:keep-all;border-radius:12px}
+  .mo-d{font-size:12px;padding:2px 3px}
   dialog[open]{animation:sheet-up .36s var(--ease)}
   .room{padding:12px 13px}
   .room .sub{display:none}
@@ -327,6 +336,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 <div class="sheet"><div class="page">
 
 <p class="note" id="notice">데이터를 불러오는 중입니다.</p>
+<p class="note warn" id="login-msg" role="alert" hidden></p>
 
 <!-- ───────── 회의실 예약 ───────── -->
 <section class="sec" id="sec-rooms">
@@ -791,7 +801,7 @@ function monthView(){
     g.append(el("div",{class:"mo-cell"+(i%7===0?" c0":"")+(d.slice(0,7)!==cur?" out":"")+(d===today?" today":""),style:"--k:"+i,
         onclick:ev=>{if(narrow()&&!ev.target.closest("button"))toDay(d)();}},
       el("button",{class:"mo-d",type:"button","aria-label":dayLabel(d)+" 시간표 보기, 예약 "+list.length+"건",
-        text:dt.getDate()===1||i===0?(dt.getMonth()+1)+"/"+dt.getDate():String(dt.getDate()),onclick:toDay(d)}),
+        text:(dt.getDate()===1||i===0)&&!narrow()?(dt.getMonth()+1)+"/"+dt.getDate():String(dt.getDate()),onclick:toDay(d)}),
       el("div",{class:"mo-list"},list.slice(0,MAX).map(x=>el("button",{class:"mo-chip "+roomOf(x.room).cls,type:"button",
         title:roomOf(x.room).name+" "+span(x)+" "+x.purpose+" ("+who(x)+")",onclick:()=>openBooking(x)},el("b",{text:hm(x.start)}),x.purpose)),
       list.length>MAX?el("button",{class:"mo-more",type:"button","data-n":"+"+(list.length-MAX),text:"+"+(list.length-MAX)+"건 더 보기",onclick:toDay(d)}):null)));
@@ -1128,16 +1138,34 @@ $("q-print").addEventListener("click",()=>{
 });
 
 // ══════════ 로그인 ══════════
+// 로그인이 안 될 때는 이유를 화면에 남겨 둔다 (잠깐 떴다 사라지지 않게).
+function loginMsg(t){const n=$("login-msg");n.hidden=!t;n.textContent=t||"";if(t)n.scrollIntoView({block:"nearest",behavior:"smooth"});}
+const INAPP=/KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|BAND\//i.test(navigator.userAgent);
+const LOCAL_FILE=location.protocol==="file:";
+function loginBlocker(){
+  return LOCAL_FILE?"지금은 내 컴퓨터에 저장된 파일을 직접 연 화면이라 담당자 로그인이 되지 않습니다. 파일을 더블클릭하지 말고, 브라우저 주소창에 사이트 주소(https://…github.io/…)를 입력해 접속하세요."
+    :INAPP?"카카오톡·네이버 같은 앱 안의 화면에서는 Google 로그인이 막힙니다. 화면의 메뉴(⋮ 또는 공유)에서 '다른 브라우저로 열기'를 고르거나, Chrome·Safari·삼성 인터넷에서 사이트 주소를 직접 여세요."
+    :"";
+}
+const LOGIN_ERR={
+  "auth/popup-blocked":"브라우저가 로그인 창을 막았습니다. 주소창 오른쪽의 팝업 차단 아이콘을 눌러 이 사이트를 '항상 허용'으로 바꾼 뒤 다시 누르세요.",
+  "auth/popup-closed-by-user":"로그인 창이 계정을 고르기 전에 닫혔습니다. 다시 눌러 Google 계정을 선택하세요.",
+  "auth/unauthorized-domain":"이 사이트 주소가 Firebase 승인된 도메인에 없습니다. Firebase 콘솔 → Authentication → 설정 → 승인된 도메인에 지금 주소창의 사이트 주소("+location.hostname+")를 추가하세요.",
+  "auth/operation-not-allowed":"Firebase에서 Google 로그인이 켜져 있지 않습니다. Firebase 콘솔 → Authentication → 로그인 방법에서 Google을 사용 설정하세요.",
+  "auth/operation-not-supported-in-this-environment":"이 화면에서는 로그인 창을 열 수 없습니다. 파일을 직접 열지 말고 사이트 주소(https://…)로 접속하세요.",
+  "auth/web-storage-unsupported":"브라우저가 사이트 데이터 저장을 막고 있어 로그인할 수 없습니다. 시크릿(InPrivate) 창이 아닌 일반 창에서 열어 주세요.",
+  "auth/network-request-failed":"Google 로그인 서버에 연결하지 못했습니다. 인터넷 연결을 확인하거나, 사내망에서 막혀 있으면 다른 네트워크(휴대폰 데이터 등)에서 시도하세요."
+};
 async function toggleAuth(){
   if(!auth)return;
-  try{if(state.user)await signOut(auth);else await signInWithPopup(auth,new GoogleAuthProvider());}
+  if(state.user){loginMsg("");try{await signOut(auth);}catch(e){toast("로그아웃하지 못했습니다. 다시 눌러 주세요.");}return;}
+  const blocker=loginBlocker();if(blocker){loginMsg(blocker);return;}
+  loginMsg("");
+  try{await signInWithPopup(auth,new GoogleAuthProvider());}
   catch(e){
-    const c=e&&e.code;
-    if(c==="auth/popup-closed-by-user"||c==="auth/cancelled-popup-request")return;
-    toast(c==="auth/popup-blocked"?"로그인 창이 차단되었습니다. 브라우저의 팝업 차단을 풀어 주세요."
-      :c==="auth/unauthorized-domain"?"이 사이트 주소가 Firebase 승인된 도메인에 없습니다. (설치안내 7단계)"
-      :c==="auth/operation-not-allowed"?"Firebase에서 Google 로그인이 켜져 있지 않습니다. (설치안내 4단계)"
-      :"로그인하지 못했습니다. 잠시 후 다시 시도하세요.");
+    const c=(e&&e.code)||"";console.error("로그인 실패",c,e);
+    if(c==="auth/cancelled-popup-request")return;
+    loginMsg(LOGIN_ERR[c]||"로그인하지 못했습니다. 잠시 후 다시 시도하세요. 계속 안 되면 이 오류 코드를 알려 주세요: "+(c||"알 수 없음"));
   }
 }
 $("auth-btn").addEventListener("click",toggleAuth);
@@ -1203,9 +1231,10 @@ if(!configured){
   lockNotice("Firebase 설정값이 아직 들어 있지 않습니다. index.html의 firebaseConfig 블록을 Firebase 콘솔에서 복사한 값으로 바꾸세요. (설치안내 5단계)");
 }else{
   startLoading();subscribeToday();subscribeWeek();subscribeItems();
+  if(LOCAL_FILE)loginMsg("내 컴퓨터에 저장된 파일을 직접 연 화면입니다. 예약 조회는 되지만 담당자 로그인과 QR은 사이트 주소(https://…github.io/…)로 접속해야 동작합니다.");
   setInterval(()=>{subscribeToday();renderTiles();renderRooms();},30000);
   onAuthStateChanged(auth,user=>{
-    state.user=user;state.admin=false;state.adminChecked=!user;state.requests=[];
+    state.user=user;state.admin=false;state.adminChecked=!user;state.requests=[];if(user)loginMsg("");
     if(unsubReq){unsubReq();unsubReq=null;}
     if(user){
       // 대여 신청서는 담당자만 읽을 수 있다. 읽히면 담당자, 거부되면 일반 계정이다.
