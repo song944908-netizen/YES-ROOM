@@ -21,6 +21,8 @@ html,body{margin:0;max-width:100%;overflow-x:hidden}
 img,canvas,table,input,select,button,dialog{max-width:100%}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.55 var(--body);font-variant-numeric:tabular-nums}
 button,input,select{font:inherit;color:inherit}
+/* 아이폰은 글자가 16px보다 작은 입력칸을 누르면 화면을 자동으로 확대하고 되돌리지 않는다. 입력칸 글자는 16px로 둔다. */
+input,select,textarea{font-size:16px}
 a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
