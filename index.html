@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>회의실 예약 · 상조회기 대여</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@700;800&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* 설계: 차가운 종이색 바탕. 회의실 두 곳은 청록·호박 두 색으로, 상태는 빨강(사용 중)·초록(가능)·회색(대기)으로 구분한다. */
+:root{--bg:#f2f4f7;--surface:#fff;--ink:#17212c;--muted:#5a6878;--line:#d8dee6;--accent:#1d3a6b;--on-accent:#fff;
+--room-a:#0f766e;--room-a-soft:#d9efec;--room-b:#a5570b;--room-b-soft:#f8e7d1;--now:#c6302a;--ok:#1c7541;
+--display:"Gothic A1","IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;--body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10151b;--surface:#19212a;--ink:#e7ecf1;--muted:#97a4b2;--line:#2b3643;--accent:#9dbcf5;--on-accent:#0e1929;
+--room-a:#4fc4b8;--room-a-soft:#16383a;--room-b:#eaa85a;--room-b-soft:#3d2f1c;--now:#ff7067;--ok:#5fcf8c}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.55 var(--body);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.page{max-width:1120px;margin:0 auto;padding:24px 16px 56px;display:flex;flex-direction:column;gap:18px}
+.a{--rc:var(--room-a);--rs:var(--room-a-soft)}.b{--rc:var(--room-b);--rs:var(--room-b-soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 머리말·탭 */
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.top h1{font:800 25px/1.2 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.top p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs a{padding:9px 14px;text-decoration:none;color:var(--muted);font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
+.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--now);color:var(--surface);font-size:12px;text-align:center;line-height:20px;margin-left:4px}
+.sec{display:flex;flex-direction:column;gap:16px}
+.sec h2{font:700 18px/1.3 var(--display);margin:8px 0 0}
+
+/* 공통 부품 */
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:500;line-height:1.3}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.danger{color:var(--now);border-color:color-mix(in srgb,var(--now) 45%,var(--line))}
+.btn.danger.solid{background:var(--now);border-color:var(--now);color:var(--surface)}
+.btn:disabled{opacity:.55;cursor:default}
+.note{margin:0;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:14px}
+.note.warn{border-color:color-mix(in srgb,var(--now) 45%,var(--line));color:var(--ink)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.card.pad{padding:16px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.pill{font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.pill.busy{color:var(--now);background:color-mix(in srgb,var(--now) 13%,var(--surface))}
+.pill.free{color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,var(--surface))}
+.pill.wait,.pill.none{color:var(--muted);background:color-mix(in srgb,var(--muted) 13%,var(--surface))}
+.room-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sub{color:var(--muted);font-size:14px;overflow-wrap:anywhere;margin:0}
+a{color:var(--accent)}
+.empty{padding:14px;color:var(--muted);margin:0}
+
+/* 회의실: 지금 상태 */
+.rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.room{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--rc);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-height:104px}
+.room h2{font:700 18px/1.2 var(--display);margin:0}
+.room .main{font-weight:600;overflow-wrap:anywhere}
+/* 회의실: 보기 설정 */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;padding:7px 16px;cursor:pointer;font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.nav{display:inline-flex;gap:6px;align-items:center}
+.bar h2{font:700 19px/1.3 var(--display);margin:0;flex:1 1 220px;text-wrap:balance}
+.bar input[type=date]{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px}
+/* 회의실: 일간 시간표 */
+.day-head,.day-body{display:grid;grid-template-columns:56px 1fr 1fr}
+.day-head>div{padding:10px 12px;font-weight:600;border-bottom:1px solid var(--line)}
+.day-head .col-h{border-left:1px solid var(--line);border-top:3px solid var(--rc)}
+.day-body{position:relative}
+.gutter{position:relative}
+.gutter span{position:absolute;right:8px;font-size:12px;color:var(--muted);line-height:1;padding-top:5px}
+.lane{position:relative;border-left:1px solid var(--line);min-width:0}
+.slot{display:block;width:100%;height:34px;margin:0;padding:0 10px;border:0;border-bottom:1px solid color-mix(in srgb,var(--line) 45%,transparent);background:none;text-align:left;font-size:12px;color:transparent}
+.slot:nth-child(even){border-bottom-color:var(--line)}
+button.slot{cursor:pointer}
+button.slot:hover,button.slot:focus-visible{background:var(--rs);color:var(--rc)}
+.block{position:absolute;left:5px;right:5px;border:0;border-left:4px solid var(--rc);background:var(--rs);color:var(--ink);border-radius:6px;padding:5px 8px;text-align:left;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;gap:1px;line-height:1.35}
+.block>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.block .t{font-size:12px;color:var(--rc);font-weight:600}
+.block .p{font-weight:600;font-size:14px}
+.block .w{font-size:12px;color:var(--muted)}
+.block.short{flex-direction:row;gap:6px;align-items:center;padding-top:0;padding-bottom:0}
+.block.short .t{flex:none}
+.nowline{position:absolute;left:50px;right:0;height:0;border-top:2px solid var(--now);pointer-events:none;z-index:2}
+.nowline::before{content:"";position:absolute;left:0;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--now)}
+/* 표 */
+.list-wrap{overflow-x:auto}
+table.list{width:100%;border-collapse:collapse;min-width:520px}
+.list caption{text-align:left;padding:12px 14px;font:700 16px/1.3 var(--display)}
+.list th,.list td{text-align:left;padding:9px 14px;border-top:1px solid var(--line);vertical-align:top}
+.list th{font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap}
+.list td.nw{white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--rc);margin-right:6px}
+.link{border:0;background:none;padding:0;cursor:pointer;font-weight:600;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;overflow-wrap:anywhere}
+/* 회의실: 주간 표 */
+.scroller{overflow-x:auto}
+.week{display:grid;grid-template-columns:84px repeat(7,minmax(132px,1fr));min-width:1008px}
+.week>*{border-left:1px solid var(--line);border-top:1px solid var(--line);padding:8px;min-width:0}
+.week>.c0{border-left:0}.week>.r0{border-top:0}
+.wk-day{border-radius:0;background:none;border-right:0;border-bottom:0;cursor:pointer;text-align:left;font-weight:600}
+.wk-day small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.wk-day.today{background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+.wk-day.today small{color:var(--accent);font-weight:600}
+.wk-room{font-weight:600;border-left:4px solid var(--rc)!important}
+.wk-cell{display:flex;flex-direction:column;gap:6px;min-height:92px}
+.wk-cell.today{background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+.chip{border:0;border-left:3px solid var(--rc);background:var(--rs);border-radius:5px;padding:5px 7px;text-align:left;cursor:pointer;line-height:1.35;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.chip .t{font-size:12px;color:var(--rc);font-weight:600}
+.chip .p{font-size:13px;font-weight:600}
+.chip .w{font-size:12px;color:var(--muted)}
+.add{border:1px dashed var(--line);background:none;border-radius:5px;padding:3px 6px;font-size:12px;color:var(--muted);cursor:pointer;margin-top:auto}
+.add:hover{border-color:var(--rc);color:var(--rc)}
+.none-t{font-size:12px;color:var(--muted)}
+
+/* 상조회기 대여 */
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;counter-reset:s}
+.steps li{counter-increment:s;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.steps li::before{content:counter(s);display:inline-block;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:13px;text-align:center;line-height:22px;margin-right:8px}
+.steps b{font-weight:600}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.item .room-row{width:100%}
+.item h3{font:700 17px/1.3 var(--display);margin:0;overflow-wrap:anywhere}
+.item.big{border:2px solid var(--accent);padding:18px}
+.item.big h3{font-size:22px}
+.item.big .btn{padding:11px 20px;font-size:16px}
+
+/* 담당자 */
+.stack{display:flex;flex-direction:column;gap:10px}
+.req{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.req h3{font:700 16px/1.3 var(--display);margin:0;overflow-wrap:anywhere}
+.rowline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rowline .grow{flex:1 1 180px;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.rowline input{flex:1 1 200px;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px}
+
+/* 대화상자 */
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:0;width:min(480px,calc(100vw - 32px));max-height:calc(100% - 32px)}
+dialog::backdrop{background:rgba(9,14,21,.55)}
+.dlg{display:flex;flex-direction:column;gap:14px;padding:20px}
+.dlg h2{font:700 19px/1.3 var(--display);margin:0;overflow-wrap:anywhere}
+.dlg p{margin:0}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-size:13px;color:var(--muted);font-weight:500}
+.field input,.field select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;width:100%;min-width:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.msg{margin:0;font-size:14px;padding:9px 12px;border-radius:8px;background:color-mix(in srgb,var(--now) 11%,var(--surface));color:var(--ink);border-left:4px solid var(--now)}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.acts .left{margin-right:auto}
+dl.info{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+dl.info dt{color:var(--muted);font-size:14px;white-space:nowrap}
+dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+.qr{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.qr img{width:220px;height:220px;background:#fff;border-radius:8px;image-rendering:pixelated}
+.qr code{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:14px;max-width:calc(100vw - 32px);z-index:10}
+@media (max-width:480px){.day-head,.day-body{grid-template-columns:44px 1fr 1fr}.nowline{left:38px}.gutter span{right:4px;font-size:11px}}
+
+/* QR 라벨 인쇄 */
+#print-area{display:none}
+@media print{
+  body{background:#fff;color:#000}
+  .page,dialog,.toast{display:none!important}
+  #print-area{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;text-align:center;font-family:var(--body)}
+  #print-area h1{font:800 26px/1.3 var(--display);margin:0}
+  #print-area h2{font:700 20px/1.3 var(--display);margin:0}
+  #print-area img{width:70mm;height:70mm;image-rendering:pixelated}
+  #print-area p{margin:0;font-size:14px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="top">
+  <div>
+    <h1>회의실 예약 · 상조회기 대여</h1>
+    <p id="now-text"></p>
+  </div>
+  <button type="button" class="btn" id="auth-btn" hidden>담당자 로그인</button>
+</header>
+
+<nav class="tabs" aria-label="메뉴">
+  <a href="#rooms" id="tab-rooms" aria-current="page">회의실 예약</a>
+  <a href="#rental" id="tab-rental">상조회기 대여</a>
+  <a href="#admin" id="tab-admin">담당자<span class="badge" id="admin-badge" hidden></span></a>
+</nav>
+
+<p class="note" id="notice">데이터를 불러오는 중입니다.</p>
+
+<!-- ───────── 회의실 예약 ───────── -->
+<section class="sec" id="sec-rooms">
+  <div class="rooms" aria-label="지금 회의실 상태">
+    <article class="room a" id="tile-large">
+      <div class="room-row"><h2>대회의실</h2><span class="pill wait">확인 중</span></div>
+      <div class="main"></div><div class="sub"></div>
+    </article>
+    <article class="room b" id="tile-small">
+      <div class="room-row"><h2>소회의실</h2><span class="pill wait">확인 중</span></div>
+      <div class="main"></div><div class="sub"></div>
+    </article>
+  </div>
+  <div class="bar" aria-label="보기 설정">
+    <div class="seg" role="group" aria-label="보기 방식">
+      <button type="button" id="view-day" aria-pressed="true">일간</button>
+      <button type="button" id="view-week" aria-pressed="false">주간</button>
+    </div>
+    <div class="nav">
+      <button type="button" class="btn" id="nav-prev" aria-label="이전">‹</button>
+      <button type="button" class="btn" id="nav-today">오늘</button>
+      <button type="button" class="btn" id="nav-next" aria-label="다음">›</button>
+    </div>
+    <h2 id="range-title"></h2>
+    <input type="date" id="nav-date" aria-label="날짜 선택">
+    <button type="button" class="btn primary" id="btn-new" hidden>+ 새 예약</button>
+  </div>
+  <p class="note" id="role-hint">회의실 예약 등록과 변경은 담당자가 합니다. 필요한 시간을 담당자에게 알려 주세요.</p>
+  <div id="schedule" class="sec"></div>
+</section>
+
+<!-- ───────── 상조회기 대여 ───────── -->
+<section class="sec" id="sec-rental" hidden>
+  <ol class="steps" aria-label="대여 절차">
+    <li><b>신청</b> · 상조회기의 QR을 찍고 신청서를 씁니다</li>
+    <li><b>승인</b> · 담당자가 승인하면 가져갑니다</li>
+    <li><b>반납 신청</b> · 제자리에 두고 QR을 다시 찍습니다</li>
+    <li><b>반납 확인</b> · 담당자가 확인하면 끝납니다</li>
+  </ol>
+  <div id="rental-focus"></div>
+  <h2 id="rental-title">물품 현황</h2>
+  <div class="items" id="rental-list"><p class="sub">불러오는 중입니다.</p></div>
+</section>
+
+<!-- ───────── 담당자 ───────── -->
+<section class="sec" id="sec-admin" hidden>
+  <div class="card pad" id="admin-gate">
+    <p id="gate-text">담당자 Google 계정으로 로그인하면 대여 승인, 반납 확인, 물품과 QR 관리, 회의실 예약 등록을 할 수 있습니다.</p>
+    <button type="button" class="btn primary" id="gate-btn">담당자 로그인</button>
+  </div>
+  <div class="sec" id="admin-body" hidden>
+    <h2>처리할 일</h2>
+    <div class="stack" id="admin-todo"></div>
+    <h2>대여 중</h2>
+    <div class="stack" id="admin-out"></div>
+    <h2>물품과 QR</h2>
+    <div class="stack" id="admin-items"></div>
+    <form class="rowline" id="item-add" novalidate>
+      <input type="text" id="item-name" maxlength="30" placeholder="추가할 물품 이름 (예: 상조회기 1호)" aria-label="추가할 물품 이름" autocomplete="off">
+      <button type="submit" class="btn primary">물품 추가</button>
+    </form>
+    <h2>대여 이력</h2>
+    <div class="card"><div class="list-wrap"><table class="list" id="admin-history" style="min-width:1180px"></table></div></div>
+  </div>
+</section>
+
+<!-- ───────── 대화상자 ───────── -->
+<dialog id="dlg-form" aria-labelledby="f-title">
+  <form class="dlg" id="form" novalidate>
+    <h2 id="f-title">새 예약</h2>
+    <div class="two">
+      <div class="field"><label for="f-room">회의실</label>
+        <select id="f-room"><option value="large">대회의실</option><option value="small">소회의실</option></select></div>
+      <div class="field"><label for="f-date">날짜</label><input type="date" id="f-date"></div>
+    </div>
+    <div class="two">
+      <div class="field"><label for="f-start">시작</label><select id="f-start"></select></div>
+      <div class="field"><label for="f-end">종료</label><select id="f-end"></select></div>
+    </div>
+    <div class="two">
+      <div class="field"><label for="f-name">예약자</label><input type="text" id="f-name" maxlength="30" autocomplete="off"></div>
+      <div class="field"><label for="f-dept">부서</label><input type="text" id="f-dept" maxlength="30" autocomplete="off"></div>
+    </div>
+    <div class="field"><label for="f-purpose">회의 목적</label><input type="text" id="f-purpose" maxlength="80" autocomplete="off"></div>
+    <p class="msg" id="f-msg" role="alert" hidden></p>
+    <div class="acts">
+      <button type="button" class="btn danger left" id="f-delete" hidden>예약 삭제</button>
+      <button type="button" class="btn" data-close>취소</button>
+      <button type="submit" class="btn primary" id="f-save">예약 저장</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-info" aria-labelledby="i-title">
+  <div class="dlg">
+    <h2 id="i-title"></h2>
+    <dl class="info">
+      <dt>회의실</dt><dd id="i-room"></dd>
+      <dt>일시</dt><dd id="i-when"></dd>
+      <dt>예약자</dt><dd id="i-name"></dd>
+      <dt>부서</dt><dd id="i-dept"></dd>
+    </dl>
+    <div class="acts"><button type="button" class="btn" data-close>닫기</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlg-apply" aria-labelledby="a-title">
+  <form class="dlg" id="apply" novalidate>
+    <h2 id="a-title">대여 신청</h2>
+    <div class="two">
+      <div class="field"><label for="a-name">신청자</label><input type="text" id="a-name" maxlength="30" autocomplete="name"></div>
+      <div class="field"><label for="a-dept">부서</label><input type="text" id="a-dept" maxlength="30" autocomplete="off"></div>
+    </div>
+    <div class="field"><label for="a-phone">연락처</label><input type="tel" id="a-phone" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000"></div>
+    <div class="field"><label for="a-reason">사용 사유</label><input type="text" id="a-reason" maxlength="60" autocomplete="off" placeholder="예: 부친상"></div>
+    <div class="field"><label for="a-place">사용 장소</label><input type="text" id="a-place" maxlength="60" autocomplete="off" placeholder="예: ○○병원 장례식장 3호실"></div>
+    <div class="two">
+      <div class="field"><label for="a-from">사용 시작일</label><input type="date" id="a-from"></div>
+      <div class="field"><label for="a-to">반납 예정일</label><input type="date" id="a-to"></div>
+    </div>
+    <p class="sub">이름과 연락처는 담당자만 볼 수 있고 대여 관리에만 씁니다.</p>
+    <p class="msg" id="a-msg" role="alert" hidden></p>
+    <div class="acts">
+      <button type="button" class="btn" data-close>취소</button>
+      <button type="submit" class="btn primary" id="a-save">신청하기</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-confirm" aria-labelledby="c-title">
+  <div class="dlg">
+    <h2 id="c-title"></h2>
+    <p id="c-text"></p>
+    <p class="msg" id="c-msg" role="alert" hidden></p>
+    <div class="acts">
+      <button type="button" class="btn" data-close>취소</button>
+      <button type="button" class="btn primary" id="c-ok">확인</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-qr" aria-labelledby="q-title">
+  <div class="dlg">
+    <h2 id="q-title"></h2>
+    <div class="qr">
+      <img id="q-img" alt="대여·반납용 QR 코드" width="220" height="220">
+      <p class="sub" id="q-missing" hidden>QR 그림을 만들지 못했습니다. 아래 주소를 QR 생성 도구에 넣어 쓰세요.</p>
+      <code id="q-url"></code>
+    </div>
+    <div class="acts">
+      <button type="button" class="btn" data-close>닫기</button>
+      <button type="button" class="btn" id="q-copy">주소 복사</button>
+      <button type="button" class="btn primary" id="q-print">라벨 인쇄</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-name" aria-labelledby="n-title">
+  <form class="dlg" id="rename" novalidate>
+    <h2 id="n-title">물품 이름 변경</h2>
+    <div class="field"><label for="n-name">물품 이름</label><input type="text" id="n-name" maxlength="30" autocomplete="off"></div>
+    <p class="msg" id="n-msg" role="alert" hidden></p>
+    <div class="acts">
+      <button type="button" class="btn" data-close>취소</button>
+      <button type="submit" class="btn primary" id="n-save">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</div>
+
+<div id="print-area" aria-hidden="true"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+// 본문 스크립트가 시작되지 못하면(사내망에서 외부 주소 차단 등) 이유를 알려 준다.
+setTimeout(function(){
+  if(window.__started)return;
+  var n=document.getElementById("notice");n.hidden=false;n.className="note warn";
+  n.textContent="화면을 구성하는 스크립트를 불러오지 못했습니다. 이 네트워크에서 www.gstatic.com 접속이 막혀 있는지 확인하세요.";
+},8000);
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
+import { getFirestore, collection, doc, query, where, orderBy, limit, onSnapshot, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
+
+/* ★★★ 설정 1 ★★★  Firebase 콘솔에서 복사한 firebaseConfig로 아래 블록을 통째로 바꿉니다. (설치안내 5단계) */
+const firebaseConfig = {
+  apiKey: "여기에-붙여넣기",
+  authDomain: "여기에-붙여넣기",
+  projectId: "여기에-붙여넣기",
+  storageBucket: "여기에-붙여넣기",
+  messagingSenderId: "여기에-붙여넣기",
+  appId: "여기에-붙여넣기"
+};
+
+/* ★ 설정 2 ★  회의실 이름과 운영 시간. 회의실 id(large, small)는 바꾸지 않습니다. */
+const ROOMS=[{id:"large",name:"대회의실",cls:"a"},{id:"small",name:"소회의실",cls:"b"}];
+const OPEN=8*60, CLOSE=20*60, STEP=30, SLOT_H=34;
+const RENT_DAYS=3; // 대여 신청서의 반납 예정일 기본값: 사용 시작일 + 3일
+
+window.__started=true;
+const DOW=["일","월","화","수","목","금","토"];
+const configured=!!firebaseConfig.apiKey&&!/여기에/.test(firebaseConfig.apiKey);
+
+// ── 날짜·시간 도우미 ──
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parseYmd=s=>{const p=s.split("-").map(Number);return new Date(p[0],p[1]-1,p[2]);};
+const addDays=(s,n)=>{const d=parseYmd(s);d.setDate(d.getDate()+n);return ymd(d);};
+const weekStart=s=>{const d=parseYmd(s);d.setDate(d.getDate()-((d.getDay()+6)%7));return ymd(d);};
+const hm=m=>pad(Math.floor(m/60))+":"+pad(m%60);
+const span=b=>hm(b.start)+"~"+hm(b.end);
+const dayLabel=s=>{const d=parseYmd(s);return (d.getMonth()+1)+"월 "+d.getDate()+"일("+DOW[d.getDay()]+")";};
+const fullLabel=s=>parseYmd(s).getFullYear()+"년 "+dayLabel(s);
+const isYmd=s=>typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&ymd(parseYmd(s))===s;
+const roomOf=id=>ROOMS.find(r=>r.id===id);
+const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes();};
+const who=b=>[b.name,b.dept].filter(Boolean).join(" · ");
+const tsLabel=t=>{if(!t||typeof t.toDate!=="function")return "";const d=t.toDate();return dayLabel(ymd(d))+" "+hm(d.getHours()*60+d.getMinutes());};
+const byStart=(x,y)=>x.start-y.start||x.end-y.end;
+
+// 같은 회의실·같은 날짜에서 시간이 겹치는지 판단한다. 끝나는 시각과 시작 시각이 맞닿는 것은 겹침이 아니다.
+function overlaps(x,y){return x.id!==y.id&&x.room===y.room&&x.date===y.date&&x.start<y.end&&y.start<x.end;}
+
+function el(tag,attrs){
+  const n=document.createElement(tag);
+  if(attrs)for(const k in attrs){const v=attrs[k];if(v==null||v===false)continue;
+    if(k==="class")n.className=v;else if(k==="text")n.textContent=v;
+    else if(k.slice(0,2)==="on")n.addEventListener(k.slice(2),v);
+    else n.setAttribute(k,v===true?"":v);}
+  for(let i=2;i<arguments.length;i++){const c=arguments[i];if(c==null||c===false)continue;
+    (Array.isArray(c)?c:[c]).forEach(x=>{if(x!=null&&x!==false)n.append(x.nodeType?x:document.createTextNode(String(x)));});}
+  return n;
+}
+const $=id=>document.getElementById(id);
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
+
+// ── 상태 ──
+const qItem=new URLSearchParams(location.search).get("item");
+const state={view:"rooms",mode:"day",date:ymd(new Date()),week:[],today:[],todayLoaded:false,
+  items:[],itemsLoaded:false,requests:[],user:null,admin:false,adminChecked:true};
+try{const v=localStorage.getItem("roomBooking.mode");if(v==="day"||v==="week")state.mode=v;}catch(e){}
+
+let db=null,auth=null;
+if(configured){const app=initializeApp(firebaseConfig);db=getFirestore(app);auth=getAuth(app);}
+
+// ── 알림·오류 문구 ──
+let loadTimer=null,noticeLocked=false;
+function setNotice(text,warn){const n=$("notice");if(!text){n.hidden=true;return;}n.textContent=text;n.hidden=false;n.className="note"+(warn?" warn":"");}
+function lockNotice(text){clearTimeout(loadTimer);noticeLocked=true;setNotice(text,true);}
+function startLoading(){
+  if(noticeLocked)return;setNotice("데이터를 불러오는 중입니다.");clearTimeout(loadTimer);
+  loadTimer=setTimeout(()=>{if(!noticeLocked)setNotice("서버에 아직 연결하지 못했습니다. 연결되면 자동으로 표시됩니다. 지금 보이는 내용은 최신이 아닐 수 있습니다.",true);},10000);
+}
+function doneLoading(){clearTimeout(loadTimer);if(!noticeLocked)setNotice(null);}
+function onListenError(e){
+  weekKey=null;
+  lockNotice(e&&e.code==="permission-denied"
+    ?"데이터를 읽을 권한이 없습니다. Firebase 보안 규칙이 게시되었는지 확인하세요. (설치안내 3단계)"
+    :"서버 연결이 끊어졌습니다. 이 페이지를 새로 고치세요.");
+}
+function errText(e){
+  const c=e&&e.code;
+  return c==="permission-denied"?"권한이 없어 처리하지 못했습니다. 화면을 새로 고친 뒤 상태를 다시 확인하세요."
+    :c==="resource-exhausted"?"무료 사용량을 모두 썼습니다. 한도가 다시 채워진 뒤 시도하세요."
+    :c==="unavailable"?"서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요."
+    :"처리하지 못했습니다. 잠시 후 다시 시도하세요.";
+}
+let toastTimer=null;
+function toast(t){const n=$("toast");n.textContent=t;n.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;},2800);}
+// 쓰기가 8초 넘게 걸리면 연결 문제를 알린다. 연결되면 쓰기는 이어서 끝난다.
+async function slowGuard(promise,say){
+  const t=setTimeout(()=>say("저장이 늦어지고 있습니다. 인터넷 연결을 확인하세요. 연결되면 이어서 저장됩니다."),8000);
+  try{return await promise;}finally{clearTimeout(t);}
+}
+
+// ── 저장된 문서 → 화면용 객체. 형식이 맞지 않으면 버린다 ──
+function toBooking(id,d){
+  d=d||{};const start=Number(d.start),end=Number(d.end);
+  if(!roomOf(d.room)||!isYmd(d.date)||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return null;
+  return {id,room:d.room,date:d.date,start,end,name:String(d.name||""),dept:String(d.dept||""),purpose:String(d.purpose||"")};
+}
+function toItem(id,d){
+  d=d||{};
+  return {id,name:String(d.name||"이름 없는 물품"),status:String(d.status||""),activeRequest:typeof d.activeRequest==="string"?d.activeRequest:null,until:isYmd(d.until)?d.until:null};
+}
+function toReq(id,d){
+  d=d||{};const s=k=>String(d[k]||"");
+  return {id,itemId:s("itemId"),itemName:s("itemName"),name:s("name"),dept:s("dept"),phone:s("phone"),reason:s("reason"),place:s("place"),
+    from:isYmd(d.from)?d.from:"",to:isYmd(d.to)?d.to:"",status:s("status"),createdAt:d.createdAt,returnedAt:d.returnedAt};
+}
+
+// ── 구독 ──
+let unsubWeek=null,weekKey=null,unsubToday=null,todayKey=null,unsubReq=null;
+function subscribeWeek(){
+  if(!db)return;
+  const ws=weekStart(state.date);if(ws===weekKey)return;
+  weekKey=ws;if(unsubWeek)unsubWeek();state.week=[];startLoading();
+  unsubWeek=onSnapshot(query(collection(db,"bookings"),where("date",">=",ws),where("date","<=",addDays(ws,6))),snap=>{
+    if(ws!==weekKey)return;
+    state.week=snap.docs.map(d=>toBooking(d.id,d.data())).filter(Boolean);
+    if(!snap.metadata.fromCache)doneLoading();
+    renderRooms();
+  },onListenError);
+}
+function subscribeToday(){
+  if(!db)return;
+  const t=ymd(new Date());if(t===todayKey)return;
+  todayKey=t;if(unsubToday)unsubToday();state.today=[];state.todayLoaded=false;
+  unsubToday=onSnapshot(query(collection(db,"bookings"),where("date","==",t)),snap=>{
+    if(t!==todayKey)return;
+    state.today=snap.docs.map(d=>toBooking(d.id,d.data())).filter(Boolean);state.todayLoaded=true;
+    renderTiles();
+  },onListenError);
+}
+function subscribeItems(){
+  if(!db)return;
+  onSnapshot(collection(db,"items"),snap=>{
+    state.items=snap.docs.map(d=>toItem(d.id,d.data())).sort((x,y)=>x.name.localeCompare(y.name,"ko"));
+    state.itemsLoaded=true;renderRental();renderAdmin();
+  },onListenError);
+}
+
+// ══════════ 회의실 예약 ══════════
+function renderTiles(){
+  const t=ymd(new Date()),m=nowMin();
+  $("now-text").textContent=fullLabel(t)+" "+hm(m)+" 기준";
+  ROOMS.forEach(r=>{
+    const tile=$("tile-"+r.id),pill=tile.querySelector(".pill"),main=tile.querySelector(".main"),sub=tile.querySelector(".sub");
+    tile.querySelector("h2").textContent=r.name;
+    if(!state.todayLoaded){pill.className="pill wait";pill.textContent=db?"확인 중":"설정 필요";main.textContent="";sub.textContent="";return;}
+    const list=state.today.filter(b=>b.room===r.id).sort(byStart);
+    const cur=list.find(b=>b.start<=m&&m<b.end),next=list.find(b=>b.start>m);
+    if(cur){pill.className="pill busy";pill.textContent="사용 중 · "+hm(cur.end)+"까지";main.textContent=cur.purpose;
+      sub.textContent=who(cur)+(next?" / 다음 "+hm(next.start)+" "+next.purpose:"");}
+    else{pill.className="pill free";pill.textContent="비어 있음";
+      main.textContent=next?"다음 예약 "+span(next):"오늘 남은 예약 없음";
+      sub.textContent=next?next.purpose+" · "+who(next):"오늘 예약 "+list.length+"건";}
+  });
+}
+
+let roomsSig="";
+function renderRooms(force){
+  $("view-day").setAttribute("aria-pressed",String(state.mode==="day"));
+  $("view-week").setAttribute("aria-pressed",String(state.mode==="week"));
+  if($("nav-date").value!==state.date)$("nav-date").value=state.date;
+  const ws=weekStart(state.date);
+  $("range-title").textContent=state.mode==="day"?fullLabel(state.date):dayLabel(ws)+" ~ "+dayLabel(addDays(ws,6));
+  $("btn-new").hidden=!state.admin;$("role-hint").hidden=state.admin;
+  const sig=JSON.stringify([state.mode,state.date,state.admin,ymd(new Date()),state.week]);
+  if(!force&&sig===roomsSig){placeNow();return;}
+  roomsSig=sig;
+  const root=$("schedule");
+  root.replaceChildren.apply(root,state.mode==="day"?dayView():weekView());
+  placeNow();
+}
+function openBooking(b){if(state.admin)openForm(b);else openInfo(b);}
+
+function dayView(){
+  const date=state.date,manage=state.admin,list=state.week.filter(b=>b.date===date).sort(byStart);
+  const slots=(CLOSE-OPEN)/STEP;
+  const head=el("div",{class:"day-head"},el("div",{"aria-hidden":"true"}),ROOMS.map(r=>el("div",{class:"col-h "+r.cls,text:r.name})));
+  const gutter=el("div",{class:"gutter","aria-hidden":"true"});
+  for(let h=OPEN;h<CLOSE;h+=60)gutter.append(el("span",{style:"top:"+((h-OPEN)/STEP*SLOT_H)+"px",text:hm(h)}));
+  const body=el("div",{class:"day-body"},gutter);
+  ROOMS.forEach(r=>{
+    const lane=el("div",{class:"lane "+r.cls,style:"height:"+(slots*SLOT_H)+"px"});
+    for(let i=0;i<slots;i++){const m=OPEN+i*STEP;
+      lane.append(manage?el("button",{class:"slot",type:"button","aria-label":r.name+" "+hm(m)+" 예약 추가",text:"+ "+hm(m)+" 예약",
+        onclick:()=>openForm({room:r.id,date,start:m,end:Math.min(m+60,CLOSE)})}):el("div",{class:"slot"}));}
+    list.filter(b=>b.room===r.id).forEach(b=>{
+      const s=Math.max(b.start,OPEN),e=Math.min(b.end,CLOSE);if(e<=s)return;
+      const short=e-s<=STEP;
+      lane.append(el("button",{class:"block"+(short?" short":""),type:"button",title:span(b)+" "+b.purpose+" ("+who(b)+")",
+        style:"top:"+((s-OPEN)/STEP*SLOT_H+1)+"px;height:"+((e-s)/STEP*SLOT_H-2)+"px",onclick:()=>openBooking(b)},
+        el("span",{class:"t",text:short?hm(b.start):span(b)}),el("span",{class:"p",text:b.purpose}),short?null:el("span",{class:"w",text:who(b)})));
+    });
+    body.append(lane);
+  });
+  body.append(el("div",{class:"nowline",id:"nowline",hidden:true}));
+  const grid=el("section",{class:"card","aria-label":dayLabel(date)+" 시간표"},head,body);
+
+  const table=el("table",{class:"list"},el("caption",{text:dayLabel(date)+" 예약 "+list.length+"건"}));
+  if(list.length){
+    table.append(el("thead",null,el("tr",null,["시간","회의실","회의 목적","예약자","부서"].map(h=>el("th",{scope:"col",text:h})))));
+    table.append(el("tbody",null,list.map(b=>{const r=roomOf(b.room);
+      return el("tr",{class:r.cls},el("td",{class:"nw",text:span(b)}),el("td",null,el("span",{class:"dot"}),r.name),
+        el("td",null,el("button",{class:"link",type:"button",text:b.purpose||"(목적 미기재)",onclick:()=>openBooking(b)})),
+        el("td",{text:b.name}),el("td",{text:b.dept}));})));
+  }
+  const listCard=el("section",{class:"card"},el("div",{class:"list-wrap"},table),
+    list.length?null:el("p",{class:"empty",text:manage?"이 날은 예약이 없습니다. 시간표의 빈 칸을 누르거나 '새 예약'으로 등록하세요.":"이 날은 예약이 없습니다."}));
+  return [grid,listCard];
+}
+
+function weekView(){
+  const ws=weekStart(state.date),today=ymd(new Date()),manage=state.admin;
+  const days=[];for(let i=0;i<7;i++)days.push(addDays(ws,i));
+  const g=el("div",{class:"week"});
+  g.append(el("div",{class:"c0 r0","aria-hidden":"true"}));
+  days.forEach(d=>{const dt=parseYmd(d);
+    g.append(el("button",{class:"wk-day r0"+(d===today?" today":""),type:"button","aria-label":dayLabel(d)+" 일간 보기",
+      onclick:()=>{state.date=d;setMode("day");}},DOW[dt.getDay()]+"요일",el("small",{text:(dt.getMonth()+1)+"월 "+dt.getDate()+"일"+(d===today?" · 오늘":"")})));});
+  ROOMS.forEach(r=>{
+    g.append(el("div",{class:"wk-room c0 "+r.cls,text:r.name}));
+    days.forEach(d=>{
+      const list=state.week.filter(b=>b.room===r.id&&b.date===d).sort(byStart);
+      const cell=el("div",{class:"wk-cell "+r.cls+(d===today?" today":"")},
+        list.map(b=>el("button",{class:"chip",type:"button",onclick:()=>openBooking(b)},
+          el("span",{class:"t",text:span(b)}),el("span",{class:"p",text:b.purpose}),el("span",{class:"w",text:who(b)}))));
+      if(!list.length)cell.append(el("span",{class:"none-t",text:"예약 없음"}));
+      if(manage)cell.append(el("button",{class:"add",type:"button","aria-label":dayLabel(d)+" "+r.name+" 예약 추가",text:"+ 예약",
+        onclick:()=>openForm({room:r.id,date:d,start:9*60,end:10*60})}));
+      g.append(cell);
+    });
+  });
+  return [el("section",{class:"card","aria-label":"주간 예약 현황"},el("div",{class:"scroller"},g))];
+}
+function placeNow(){
+  const line=$("nowline");if(!line)return;
+  const m=nowMin(),show=state.mode==="day"&&state.date===ymd(new Date())&&m>=OPEN&&m<=CLOSE;
+  line.hidden=!show;if(show)line.style.top=((m-OPEN)/STEP*SLOT_H)+"px";
+}
+
+// 예약 입력
+const F={room:$("f-room"),date:$("f-date"),start:$("f-start"),end:$("f-end"),name:$("f-name"),dept:$("f-dept"),purpose:$("f-purpose")};
+F.room.replaceChildren.apply(F.room,ROOMS.map(r=>el("option",{value:r.id,text:r.name})));
+for(let m=OPEN;m<CLOSE;m+=STEP)F.start.append(el("option",{value:m,text:hm(m)}));
+for(let m=OPEN+STEP;m<=CLOSE;m+=STEP)F.end.append(el("option",{value:m,text:hm(m)}));
+let editing=null,busy=false;
+function showMsg(id,t){const n=$(id);n.hidden=!t;n.textContent=t||"";}
+const formMsg=t=>showMsg("f-msg",t);
+function disarm(){const d=$("f-delete");d.classList.remove("solid");d.textContent="예약 삭제";}
+function openForm(b){
+  editing=b.id||null;
+  $("f-title").textContent=editing?"예약 수정":"새 예약";
+  F.room.value=b.room||ROOMS[0].id;F.date.value=b.date||state.date;
+  F.start.value=String(Math.min(Math.max(b.start!=null?b.start:9*60,OPEN),CLOSE-STEP));
+  F.end.value=String(Math.min(Math.max(b.end!=null?b.end:10*60,OPEN+STEP),CLOSE));
+  F.name.value=b.name||"";F.dept.value=b.dept||"";F.purpose.value=b.purpose||"";
+  $("f-delete").hidden=!editing;disarm();formMsg("");hint();
+  $("dlg-form").showModal();(editing?F.purpose:F.name).focus();
+}
+function readForm(){
+  return {id:editing||"",room:F.room.value,date:F.date.value,start:Number(F.start.value),end:Number(F.end.value),
+    name:F.name.value.trim(),dept:F.dept.value.trim(),purpose:F.purpose.value.trim()};
+}
+function clashText(c){
+  return roomOf(c.room).name+"은(는) "+dayLabel(c.date)+" "+span(c)+"에 이미 예약이 있습니다("+(c.purpose||"목적 미기재")+", "+who(c)+"). 다른 시간이나 회의실을 고르세요.";
+}
+function known(){const m=new Map();state.today.concat(state.week).forEach(b=>m.set(b.id,b));return Array.from(m.values());}
+function hint(){
+  const b=readForm();if(!isYmd(b.date)||b.end<=b.start){formMsg(b.end<=b.start?"종료 시각을 시작 시각보다 늦게 고르세요.":"");return;}
+  const c=known().find(x=>overlaps(x,b));formMsg(c?clashText(c):"");
+}
+F.start.addEventListener("change",()=>{const s=Number(F.start.value);if(Number(F.end.value)<=s)F.end.value=String(Math.min(s+60,CLOSE));hint();});
+[F.room,F.date,F.end].forEach(n=>n.addEventListener("change",hint));
+function setBusy(v){busy=v;$("f-save").disabled=v;$("f-delete").disabled=v;$("f-save").textContent=v?"저장 중":"예약 저장";}
+
+$("form").addEventListener("submit",async ev=>{
+  ev.preventDefault();if(busy||!db)return;
+  const b=readForm();
+  if(!roomOf(b.room)){formMsg("회의실을 고르세요.");return;}
+  if(!isYmd(b.date)){formMsg("날짜를 고르세요.");F.date.focus();return;}
+  if(!(b.end>b.start)){formMsg("종료 시각을 시작 시각보다 늦게 고르세요.");F.end.focus();return;}
+  if(!b.name){formMsg("예약자 이름을 적으세요.");F.name.focus();return;}
+  if(!b.dept){formMsg("부서를 적으세요.");F.dept.focus();return;}
+  if(!b.purpose){formMsg("회의 목적을 적으세요.");F.purpose.focus();return;}
+  setBusy(true);
+  try{
+    // 저장 직전에 그 날짜의 예약을 서버에서 다시 읽어 겹침을 확인한다.
+    const snap=await getDocs(query(collection(db,"bookings"),where("date","==",b.date)));
+    const clash=snap.docs.map(d=>toBooking(d.id,d.data())).filter(Boolean).find(x=>overlaps(x,b));
+    if(clash){formMsg(clashText(clash));return;}
+    const ref=editing?doc(db,"bookings",editing):doc(collection(db,"bookings"));
+    await slowGuard(setDoc(ref,{room:b.room,date:b.date,start:b.start,end:b.end,name:b.name,dept:b.dept,purpose:b.purpose,updatedAt:serverTimestamp()}),formMsg);
+    $("dlg-form").close();toast(editing?"예약을 수정했습니다.":"예약을 저장했습니다.");
+    state.date=b.date;subscribeWeek();renderRooms();
+  }catch(e){formMsg(errText(e));}
+  finally{setBusy(false);}
+});
+$("f-delete").addEventListener("click",async()=>{
+  const d=$("f-delete");if(busy||!editing||!db)return;
+  if(!d.classList.contains("solid")){d.classList.add("solid");d.textContent="삭제 확인";formMsg("한 번 더 누르면 이 예약을 삭제합니다.");return;}
+  setBusy(true);
+  try{await slowGuard(deleteDoc(doc(db,"bookings",editing)),formMsg);$("dlg-form").close();toast("예약을 삭제했습니다.");}
+  catch(e){disarm();formMsg(errText(e));}
+  finally{setBusy(false);}
+});
+function openInfo(b){
+  $("i-title").textContent=b.purpose||"(목적 미기재)";
+  $("i-room").textContent=roomOf(b.room).name;$("i-when").textContent=fullLabel(b.date)+" "+span(b);
+  $("i-name").textContent=b.name;$("i-dept").textContent=b.dept;
+  $("dlg-info").showModal();
+}
+function setMode(v){state.mode=v;try{localStorage.setItem("roomBooking.mode",v);}catch(e){}subscribeWeek();renderRooms();}
+function go(n){state.date=addDays(state.date,n*(state.mode==="week"?7:1));subscribeWeek();renderRooms();}
+$("view-day").addEventListener("click",()=>setMode("day"));
+$("view-week").addEventListener("click",()=>setMode("week"));
+$("nav-prev").addEventListener("click",()=>go(-1));
+$("nav-next").addEventListener("click",()=>go(1));
+$("nav-today").addEventListener("click",()=>{state.date=ymd(new Date());subscribeWeek();renderRooms();});
+$("nav-date").addEventListener("change",ev=>{if(isYmd(ev.target.value)){state.date=ev.target.value;subscribeWeek();renderRooms();}});
+$("btn-new").addEventListener("click",()=>{
+  const isToday=state.date===ymd(new Date()),s=Math.min(Math.max(Math.ceil(nowMin()/STEP)*STEP,OPEN),CLOSE-STEP);
+  openForm({room:ROOMS[0].id,date:state.date,start:isToday?s:9*60,end:isToday?Math.min(s+60,CLOSE):10*60});
+});
+
+// ══════════ 상조회기 대여 ══════════
+const ITEM_STATE={available:["대여 가능","free"],requested:["승인 대기","wait"],rented:["대여 중","busy"],returning:["반납 확인 대기","wait"]};
+function itemSub(it){
+  return it.status==="available"?"대여 신청을 누르고 신청서를 쓰세요."
+    :it.status==="requested"?"신청이 접수되었습니다. 담당자가 승인하면 '대여 중'으로 바뀝니다."
+    :it.status==="rented"?(it.until?dayLabel(it.until)+" 반납 예정입니다. ":"")+"제자리에 가져다 놓은 뒤 반납 신청을 누르세요."
+    :it.status==="returning"?"반납 신청이 접수되었습니다. 담당자가 확인하면 끝납니다."
+    :"상태를 확인할 수 없습니다. 담당자에게 문의하세요.";
+}
+function itemCard(it,big){
+  const st=ITEM_STATE[it.status]||["확인 필요","wait"];
+  const act=it.status==="available"?el("button",{class:"btn primary",type:"button",text:"대여 신청",onclick:()=>openApply(it)})
+    :it.status==="rented"?el("button",{class:"btn primary",type:"button",text:"반납 신청",onclick:()=>openReturn(it)}):null;
+  return el("article",{class:"item"+(big?" big":"")},
+    el("div",{class:"room-row"},el("h3",{text:it.name}),el("span",{class:"pill "+st[1],text:st[0]})),
+    el("p",{class:"sub",text:itemSub(it)}),act);
+}
+let rentalSig="";
+function renderRental(){
+  const sig=JSON.stringify([state.itemsLoaded,state.items,!!db]);
+  if(sig===rentalSig)return;rentalSig=sig;
+  const focus=$("rental-focus"),list=$("rental-list");
+  if(!state.itemsLoaded){focus.replaceChildren();list.replaceChildren(el("p",{class:"sub",text:db?"불러오는 중입니다.":"설정을 마치면 물품이 표시됩니다."}));return;}
+  if(qItem){
+    const it=state.items.find(x=>x.id===qItem);
+    focus.replaceChildren(it?itemCard(it,true):el("p",{class:"note warn",text:"등록되지 않은 QR입니다. 담당자에게 문의하세요."}));
+  }
+  const focused=qItem&&state.items.some(x=>x.id===qItem),rest=focused?state.items.filter(x=>x.id!==qItem):state.items;
+  $("rental-title").textContent=focused?"다른 물품":"물품 현황";$("rental-title").hidden=focused&&!rest.length;list.hidden=focused&&!rest.length;
+  list.replaceChildren.apply(list,rest.length?rest.map(it=>itemCard(it,false))
+    :[el("p",{class:"sub",text:"등록된 물품이 없습니다. 담당자가 '담당자' 메뉴에서 물품을 추가하면 여기에 표시됩니다."})]);
+}
+
+// 대여 신청
+let applyId=null,applyBusy=false;
+const A={name:$("a-name"),dept:$("a-dept"),phone:$("a-phone"),reason:$("a-reason"),place:$("a-place"),from:$("a-from"),to:$("a-to")};
+function openApply(it){
+  applyId=it.id;$("a-title").textContent=it.name+" 대여 신청";
+  const t=ymd(new Date());A.from.value=t;A.to.value=addDays(t,RENT_DAYS);showMsg("a-msg","");
+  $("dlg-apply").showModal();A.name.focus();
+}
+A.from.addEventListener("change",()=>{if(isYmd(A.from.value)&&(!isYmd(A.to.value)||A.to.value<A.from.value))A.to.value=addDays(A.from.value,RENT_DAYS);});
+$("apply").addEventListener("submit",async ev=>{
+  ev.preventDefault();if(applyBusy||!db)return;
+  const say=t=>showMsg("a-msg",t);
+  const v={name:A.name.value.trim(),dept:A.dept.value.trim(),phone:A.phone.value.trim(),reason:A.reason.value.trim(),place:A.place.value.trim(),from:A.from.value,to:A.to.value};
+  if(!v.name){say("신청자 이름을 적으세요.");A.name.focus();return;}
+  if(!v.dept){say("부서를 적으세요.");A.dept.focus();return;}
+  if(v.phone.replace(/\D/g,"").length<9){say("연락받을 전화번호를 적으세요.");A.phone.focus();return;}
+  if(!v.reason){say("사용 사유를 적으세요.");A.reason.focus();return;}
+  if(!v.place){say("사용 장소를 적으세요.");A.place.focus();return;}
+  if(!isYmd(v.from)||!isYmd(v.to)){say("사용 시작일과 반납 예정일을 고르세요.");return;}
+  if(v.to<v.from){say("반납 예정일을 사용 시작일과 같거나 늦게 고르세요.");A.to.focus();return;}
+  const it=state.items.find(x=>x.id===applyId);
+  if(!it||it.status!=="available"){say("방금 다른 신청이 먼저 접수되었습니다. 창을 닫고 상태를 확인하세요.");return;}
+  applyBusy=true;$("a-save").disabled=true;
+  try{
+    // 신청서와 물품 상태를 한 번에 쓴다. 보안 규칙이 '대여 가능'일 때만 받아 주므로 동시에 두 건이 접수되지 않는다.
+    const reqRef=doc(collection(db,"requests")),batch=writeBatch(db);
+    batch.set(reqRef,{itemId:it.id,itemName:it.name,name:v.name,dept:v.dept,phone:v.phone,reason:v.reason,place:v.place,from:v.from,to:v.to,status:"requested",createdAt:serverTimestamp()});
+    batch.update(doc(db,"items",it.id),{status:"requested",activeRequest:reqRef.id,updatedAt:serverTimestamp()});
+    await slowGuard(batch.commit(),say);
+    $("dlg-apply").close();$("apply").reset();toast("신청이 접수되었습니다. 담당자 승인을 기다려 주세요.");
+  }catch(e){say(e&&e.code==="permission-denied"?"방금 다른 신청이 먼저 접수되었거나 신청할 수 없는 상태입니다. 창을 닫고 상태를 확인하세요.":errText(e));}
+  finally{applyBusy=false;$("a-save").disabled=false;}
+});
+
+// 확인 대화상자 (반납 신청, 반려, 반납 확인, 물품 삭제에 함께 쓴다)
+let confirmRun=null,confirmBusy=false;
+function openConfirm(o){
+  $("c-title").textContent=o.title;$("c-text").textContent=o.text;showMsg("c-msg","");
+  const ok=$("c-ok");ok.textContent=o.ok;ok.className="btn "+(o.danger?"danger solid":"primary");ok.disabled=false;
+  confirmRun=o.run;$("dlg-confirm").showModal();
+}
+$("c-ok").addEventListener("click",async()=>{
+  if(confirmBusy||!confirmRun)return;confirmBusy=true;$("c-ok").disabled=true;
+  try{const done=await slowGuard(confirmRun(),t=>showMsg("c-msg",t));$("dlg-confirm").close();if(done)toast(done);}
+  catch(e){showMsg("c-msg",e&&e.userText?e.userText:errText(e));}
+  finally{confirmBusy=false;$("c-ok").disabled=false;}
+});
+const userErr=t=>Object.assign(new Error(t),{userText:t});
+
+function openReturn(it){
+  openConfirm({title:it.name+" 반납 신청",text:"상조회기를 보관 장소에 가져다 놓았으면 반납 신청을 누르세요. 담당자가 확인하면 반납이 끝납니다.",ok:"반납 신청",
+    run:async()=>{
+      const cur=state.items.find(x=>x.id===it.id);
+      if(!cur||cur.status!=="rented")throw userErr("이미 반납 신청이 접수되었거나 대여 중이 아닙니다.");
+      await updateDoc(doc(db,"items",it.id),{status:"returning",updatedAt:serverTimestamp()});
+      return "반납 신청이 접수되었습니다.";
+    }});
+}
+
+// ══════════ 담당자 ══════════
+function reqState(r){
+  if(r.status==="requested")return ["승인 대기","wait"];
+  if(r.status==="approved"){const it=state.items.find(x=>x.id===r.itemId);
+    return it&&it.activeRequest===r.id&&it.status==="returning"?["반납 확인 대기","wait"]:["대여 중","busy"];}
+  if(r.status==="rejected")return ["반려","none"];
+  if(r.status==="returned")return ["반납 완료","free"];
+  return ["확인 필요","wait"];
+}
+const period=r=>r.from&&r.to?dayLabel(r.from)+" ~ "+dayLabel(r.to):"";
+function telLink(p){const d=p.replace(/[^\d+]/g,"");return d?el("a",{href:"tel:"+d,text:p}):p;}
+function holds(r){const it=state.items.find(x=>x.id===r.itemId);return it&&it.activeRequest===r.id?it:null;}
+
+async function approve(r){
+  const it=holds(r);if(!it||it.status!=="requested")throw userErr("물품 상태가 바뀌어 승인할 수 없습니다. 화면을 새로 고치세요.");
+  const b=writeBatch(db);
+  b.update(doc(db,"requests",r.id),{status:"approved",decidedAt:serverTimestamp()});
+  b.update(doc(db,"items",it.id),{status:"rented",until:r.to||null,updatedAt:serverTimestamp()});
+  await b.commit();return r.name+" 님의 신청을 승인했습니다.";
+}
+async function reject(r){
+  const it=holds(r),b=writeBatch(db);
+  b.update(doc(db,"requests",r.id),{status:"rejected",decidedAt:serverTimestamp()});
+  if(it)b.update(doc(db,"items",it.id),{status:"available",activeRequest:null,until:null,updatedAt:serverTimestamp()});
+  await b.commit();return "신청을 반려했습니다.";
+}
+async function confirmReturn(r){
+  const it=holds(r),b=writeBatch(db);
+  b.update(doc(db,"requests",r.id),{status:"returned",returnedAt:serverTimestamp()});
+  if(it)b.update(doc(db,"items",it.id),{status:"available",activeRequest:null,until:null,updatedAt:serverTimestamp()});
+  await b.commit();return r.itemName+" 반납을 확인했습니다.";
+}
+function reqCard(r){
+  const st=reqState(r);let acts=[];
+  if(r.status==="requested")acts=[
+    el("button",{class:"btn danger",type:"button",text:"반려",onclick:()=>openConfirm({title:"신청 반려",text:r.name+" 님의 "+r.itemName+" 대여 신청을 반려합니다. 물품은 다시 '대여 가능'이 됩니다.",ok:"반려",danger:true,run:()=>reject(r)})}),
+    el("button",{class:"btn primary",type:"button",text:"승인",onclick:()=>openConfirm({title:"대여 승인",text:r.name+" 님에게 "+r.itemName+"을(를) "+period(r)+" 동안 대여합니다.",ok:"승인",run:()=>approve(r)})})];
+  else if(r.status==="approved")acts=[
+    el("button",{class:"btn primary",type:"button",text:"반납 확인",onclick:()=>openConfirm({title:"반납 확인",text:r.itemName+"이(가) 보관 장소에 돌아왔는지 확인했으면 반납 확인을 누르세요.",ok:"반납 확인",run:()=>confirmReturn(r)})})];
+  return el("article",{class:"req"},
+    el("div",{class:"room-row"},el("h3",{text:r.itemName+" · "+who(r)}),el("span",{class:"pill "+st[1],text:st[0]})),
+    el("dl",{class:"info"},
+      el("dt",{text:"사용 기간"}),el("dd",{text:period(r)}),
+      el("dt",{text:"사용 사유"}),el("dd",{text:r.reason}),
+      el("dt",{text:"사용 장소"}),el("dd",{text:r.place}),
+      el("dt",{text:"연락처"}),el("dd",null,telLink(r.phone)),
+      el("dt",{text:"신청 일시"}),el("dd",{text:tsLabel(r.createdAt)})),
+    el("div",{class:"acts"},acts));
+}
+let adminSig="";
+function renderAdmin(){
+  const gate=$("admin-gate"),body=$("admin-body");
+  const todo=state.admin?state.requests.filter(r=>r.status==="requested"||(r.status==="approved"&&reqState(r)[0]==="반납 확인 대기")):[];
+  const badge=$("admin-badge");badge.hidden=!todo.length;badge.textContent=String(todo.length);
+  $("auth-btn").hidden=!db;$("auth-btn").textContent=state.user?"로그아웃":"담당자 로그인";
+  gate.hidden=state.admin;body.hidden=!state.admin;
+  if(!state.admin){
+    $("gate-text").textContent=!db?"Firebase 설정을 마치면 담당자 로그인을 쓸 수 있습니다. (설치안내 5단계)"
+      :!state.user?"담당자 Google 계정으로 로그인하면 대여 승인, 반납 확인, 물품과 QR 관리, 회의실 예약 등록을 할 수 있습니다."
+      :!state.adminChecked?"권한을 확인하는 중입니다."
+      :(state.user.email||"이")+" 계정은 담당자로 등록되어 있지 않습니다. Firebase 보안 규칙에 적은 담당자 주소를 확인하세요. (설치안내 3단계)";
+    $("gate-btn").hidden=!db;$("gate-btn").textContent=state.user?"로그아웃":"담당자 로그인";
+    adminSig="";return;
+  }
+  const sig=JSON.stringify([state.items,state.requests.map(r=>[r.id,r.status,r.name,r.itemName,r.returnedAt&&r.returnedAt.seconds])]);
+  if(sig===adminSig)return;adminSig=sig;
+  const out=state.requests.filter(r=>r.status==="approved"&&reqState(r)[0]==="대여 중");
+  const fill=(id,arr,empty)=>{const n=$(id);n.replaceChildren.apply(n,arr.length?arr:[el("p",{class:"sub",text:empty})]);};
+  fill("admin-todo",todo.map(reqCard),"처리할 신청이 없습니다.");
+  fill("admin-out",out.map(reqCard),"대여 중인 물품이 없습니다.");
+  fill("admin-items",state.items.map(it=>{const st=ITEM_STATE[it.status]||["확인 필요","wait"];
+    return el("div",{class:"req"},el("div",{class:"rowline"},
+      el("span",{class:"grow",text:it.name}),el("span",{class:"pill "+st[1],text:st[0]}),
+      el("button",{class:"btn",type:"button",text:"QR 보기",onclick:()=>openQr(it)}),
+      el("button",{class:"btn",type:"button",text:"이름 변경",onclick:()=>openRename(it)}),
+      el("button",{class:"btn danger",type:"button",text:"삭제",disabled:it.status!=="available",
+        title:it.status!=="available"?"대여 절차가 진행 중인 물품은 삭제할 수 없습니다.":null,
+        onclick:()=>openConfirm({title:"물품 삭제",text:it.name+"을(를) 삭제합니다. 붙여 둔 QR은 더 이상 쓸 수 없습니다.",ok:"삭제",danger:true,
+          run:async()=>{await deleteDoc(doc(db,"items",it.id));return "물품을 삭제했습니다.";}})})));
+  }),"등록된 물품이 없습니다. 아래에서 물품을 추가하고 QR을 인쇄해 붙이세요.");
+  const table=$("admin-history");
+  table.replaceChildren(
+    el("thead",null,el("tr",null,["신청 일시","물품","신청자","부서","연락처","사용 사유","사용 장소","사용 기간","상태","반납 일시"].map(h=>el("th",{scope:"col",text:h})))),
+    el("tbody",null,state.requests.length?state.requests.map(r=>{const st=reqState(r);
+      return el("tr",null,el("td",{class:"nw",text:tsLabel(r.createdAt)}),el("td",{class:"nw",text:r.itemName}),el("td",{class:"nw",text:r.name}),el("td",{class:"nw",text:r.dept}),
+        el("td",{class:"nw"},telLink(r.phone)),el("td",{text:r.reason}),el("td",{text:r.place}),el("td",{class:"nw",text:period(r)}),
+        el("td",null,el("span",{class:"pill "+st[1],text:st[0]})),el("td",{class:"nw",text:tsLabel(r.returnedAt)}));})
+      :el("tr",null,el("td",{colspan:"10",class:"sub",text:"대여 이력이 없습니다."}))));
+}
+
+// 물품 추가·이름 변경
+$("item-add").addEventListener("submit",async ev=>{
+  ev.preventDefault();const input=$("item-name"),name=input.value.trim();
+  if(!name){input.focus();toast("물품 이름을 적으세요.");return;}
+  try{await setDoc(doc(collection(db,"items")),{name,status:"available",activeRequest:null,until:null,updatedAt:serverTimestamp()});input.value="";toast(name+"을(를) 추가했습니다. QR을 인쇄해 붙이세요.");}
+  catch(e){toast(errText(e));}
+});
+let renameId=null;
+function openRename(it){renameId=it.id;$("n-name").value=it.name;showMsg("n-msg","");$("dlg-name").showModal();$("n-name").select();}
+$("rename").addEventListener("submit",async ev=>{
+  ev.preventDefault();const name=$("n-name").value.trim();
+  if(!name){showMsg("n-msg","물품 이름을 적으세요.");return;}
+  $("n-save").disabled=true;
+  try{await updateDoc(doc(db,"items",renameId),{name,updatedAt:serverTimestamp()});$("dlg-name").close();toast("이름을 바꿨습니다.");}
+  catch(e){showMsg("n-msg",errText(e));}
+  finally{$("n-save").disabled=false;}
+});
+
+// QR
+const itemUrl=id=>location.origin+location.pathname+"?item="+encodeURIComponent(id);
+function qrData(url){try{if(typeof window.qrcode!=="function")return "";const q=window.qrcode(0,"M");q.addData(url);q.make();return q.createDataURL(8,16);}catch(e){return "";}}
+let qrItem=null;
+function openQr(it){
+  qrItem=it;const url=itemUrl(it.id),src=qrData(url);
+  $("q-title").textContent=it.name+" QR";$("q-url").textContent=url;
+  $("q-img").hidden=!src;if(src)$("q-img").src=src;$("q-missing").hidden=!!src;$("q-print").disabled=!src;
+  $("dlg-qr").showModal();
+}
+$("q-copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("q-url").textContent);toast("주소를 복사했습니다.");}catch(e){toast("복사하지 못했습니다. 주소를 직접 선택해 복사하세요.");}});
+$("q-print").addEventListener("click",()=>{
+  if(!qrItem)return;
+  $("print-area").replaceChildren(el("h1",{text:"상조회기 대여 · 반납"}),el("h2",{text:qrItem.name}),el("img",{src:$("q-img").src,alt:""}),
+    el("p",{text:"휴대폰 카메라로 QR을 찍어 대여 신청과 반납 신청을 하세요."}));
+  $("dlg-qr").close();window.print();
+});
+
+// ══════════ 로그인 ══════════
+async function toggleAuth(){
+  if(!auth)return;
+  try{if(state.user)await signOut(auth);else await signInWithPopup(auth,new GoogleAuthProvider());}
+  catch(e){
+    const c=e&&e.code;
+    if(c==="auth/popup-closed-by-user"||c==="auth/cancelled-popup-request")return;
+    toast(c==="auth/popup-blocked"?"로그인 창이 차단되었습니다. 브라우저의 팝업 차단을 풀어 주세요."
+      :c==="auth/unauthorized-domain"?"이 사이트 주소가 Firebase 승인된 도메인에 없습니다. (설치안내 7단계)"
+      :c==="auth/operation-not-allowed"?"Firebase에서 Google 로그인이 켜져 있지 않습니다. (설치안내 4단계)"
+      :"로그인하지 못했습니다. 잠시 후 다시 시도하세요.");
+  }
+}
+$("auth-btn").addEventListener("click",toggleAuth);
+$("gate-btn").addEventListener("click",toggleAuth);
+function renderAll(){renderRooms(true);renderRental();renderAdmin();}
+
+// ══════════ 화면 전환 ══════════
+function route(){
+  const h=location.hash.slice(1);
+  state.view=["rooms","rental","admin"].includes(h)?h:(qItem?"rental":"rooms");
+  ["rooms","rental","admin"].forEach(v=>{
+    $("sec-"+v).hidden=state.view!==v;
+    if(state.view===v)$("tab-"+v).setAttribute("aria-current","page");else $("tab-"+v).removeAttribute("aria-current");
+  });
+  if(state.view==="rooms")placeNow();
+}
+window.addEventListener("hashchange",route);
+
+// ══════════ 시작 ══════════
+route();renderTiles();renderAll();
+if(!configured){
+  lockNotice("Firebase 설정값이 아직 들어 있지 않습니다. index.html의 firebaseConfig 블록을 Firebase 콘솔에서 복사한 값으로 바꾸세요. (설치안내 5단계)");
+}else{
+  startLoading();subscribeToday();subscribeWeek();subscribeItems();
+  setInterval(()=>{subscribeToday();renderTiles();renderRooms();},30000);
+  onAuthStateChanged(auth,user=>{
+    state.user=user;state.admin=false;state.adminChecked=!user;state.requests=[];
+    if(unsubReq){unsubReq();unsubReq=null;}
+    if(user){
+      // 대여 신청서는 담당자만 읽을 수 있다. 읽히면 담당자, 거부되면 일반 계정이다.
+      unsubReq=onSnapshot(query(collection(db,"requests"),orderBy("createdAt","desc"),limit(100)),snap=>{
+        state.admin=true;state.adminChecked=true;
+        state.requests=snap.docs.map(d=>toReq(d.id,d.data()));renderAll();
+      },()=>{state.admin=false;state.adminChecked=true;renderAll();});
+    }
+    renderAll();
+  });
+}
+</script>
+</body>
+</html>
