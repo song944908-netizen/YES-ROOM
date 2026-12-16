@@ -190,6 +190,16 @@ table.list{width:100%;border-collapse:collapse;min-width:520px}
 .block.pend,.chip.pend,.mo-chip.pend{border-left-style:dashed;background:repeating-linear-gradient(135deg,var(--rs) 0 6px,color-mix(in srgb,var(--rs) 40%,var(--surface)) 6px 12px);outline:1px dashed color-mix(in srgb,var(--rc) 60%,transparent);outline-offset:-1px}
 .tag-wait{display:inline-block;font-size:11.5px;font-weight:700;line-height:1.5;padding:0 6px;margin-right:5px;border-radius:999px;color:var(--now);background:color-mix(in srgb,var(--now) 13%,var(--surface));white-space:nowrap;vertical-align:1px}
 .legend .sw{display:inline-block;width:18px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;outline:1px dashed var(--muted);outline-offset:-1px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--muted) 30%,var(--surface)) 0 4px,var(--surface) 4px 8px)}
+.notice{text-align:center;align-items:center}
+.notice .n-icon{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font:800 28px/1 var(--display);color:#fff;background:var(--now)}
+.notice p{text-align:center;line-height:1.6}
+.notice .n-ex{list-style:none;margin:0;padding:12px 14px;width:100%;border-radius:12px;background:color-mix(in srgb,var(--muted) 9%,var(--surface));display:flex;flex-direction:column;gap:6px;text-align:left;font-size:14.5px}
+.notice .n-ex li{display:flex;gap:10px;align-items:baseline}
+.notice .n-ex .x{color:var(--now);font-weight:800;flex:none;width:16px;text-align:center}
+.notice .n-ex .o{color:var(--ok);font-weight:800;flex:none;width:16px;text-align:center}
+.notice .acts{justify-content:center;width:100%}
+.notice .acts .btn{min-width:160px}
+.f-hint{display:block;margin-top:5px;font-size:12.5px;line-height:1.45;color:var(--now)}
 .add{border:1px dashed var(--line);background:none;border-radius:7px;padding:3px 6px;font-size:12px;color:var(--muted);cursor:pointer;margin-top:auto;transition:border-color .15s,color .15s}
 .add:hover{border-color:var(--rc);color:var(--rc)}
 .none-t{font-size:12px;color:var(--muted)}
@@ -417,7 +427,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
       <div class="field"><label for="f-name">예약자</label><input type="text" id="f-name" maxlength="30" autocomplete="off"></div>
       <div class="field"><label for="f-dept">부서</label><input type="text" id="f-dept" maxlength="30" autocomplete="off"></div>
     </div>
-    <div class="field"><label for="f-purpose">회의 목적</label><input type="text" id="f-purpose" maxlength="80" autocomplete="off"></div>
+    <div class="field"><label for="f-purpose">회의 목적</label><input type="text" id="f-purpose" maxlength="80" autocomplete="off" aria-describedby="f-hint"><small class="f-hint" id="f-hint">비공개 업무 내용과 개인정보는 적지 마세요. 예약 현황은 누구나 봅니다.</small></div>
     <p class="sub" id="f-note" hidden>담당자가 승인하면 확정됩니다. 예약자, 부서, 회의 목적은 예약 현황에 공개됩니다.</p>
     <p class="msg" id="f-msg" role="alert" hidden></p>
     <div class="acts">
@@ -462,6 +472,19 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
   </form>
 </dialog>
 
+<dialog id="dlg-notice" aria-labelledby="n-title">
+  <div class="dlg notice">
+    <div class="n-icon" aria-hidden="true">!</div>
+    <h2 id="n-title">비공개 업무 내용 작성 금지</h2>
+    <p>예약 현황은 <b>로그인 없이 누구나</b> 볼 수 있습니다.<br>회의 목적에는 <b>비공개 업무 내용</b>과 <b>개인정보</b>를 적지 마세요.</p>
+    <ul class="n-ex">
+      <li><span class="x">✕</span><span>○○ 감찰 조사 대책 회의, 직원 징계 건 협의</span></li>
+      <li><span class="o">○</span><span>업무 회의, 부서 협의, 직장 교육</span></li>
+    </ul>
+    <p class="sub">근거: 「개인정보 보호법」, 「행정안전부 사이버보안지침」</p>
+    <div class="acts"><button type="button" class="btn primary" id="n-ok">확인했습니다</button></div>
+  </div>
+</dialog>
 <dialog id="dlg-confirm" aria-labelledby="c-title">
   <div class="dlg">
     <h2 id="c-title"></h2>
@@ -512,7 +535,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1216-1</p>
+<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1216-2</p>
 </div></div>
 
 <div id="print-area" aria-hidden="true"></div>
@@ -854,7 +877,12 @@ const F={room:$("f-room"),date:$("f-date"),start:$("f-start"),end:$("f-end"),nam
 F.room.replaceChildren.apply(F.room,ROOMS.map(r=>el("option",{value:r.id,text:r.name})));
 for(let m=OPEN;m<CLOSE;m+=STEP)F.start.append(el("option",{value:m,text:hm(m)}));
 for(let m=OPEN+STEP;m<=CLOSE;m+=STEP)F.end.append(el("option",{value:m,text:hm(m)}));
-let editing=null,editPend=false,busy=false;
+let editing=null,editPend=false,busy=false,purposeNoticed=false;
+// 회의 목적 칸을 처음 누를 때 비공개 업무 내용·개인정보를 적지 말라는 안내를 한 번 띄운다.
+$("f-purpose").addEventListener("focus",()=>{
+  if(purposeNoticed)return;purposeNoticed=true;$("f-purpose").blur();$("dlg-notice").showModal();
+});
+$("n-ok").addEventListener("click",()=>{$("dlg-notice").close();$("f-purpose").focus();});
 function showMsg(id,t){const n=$(id);n.hidden=!t;n.textContent=t||"";}
 const formMsg=t=>showMsg("f-msg",t);
 // 담당자가 승인 대기 신청을 열면 저장이 곧 승인, 삭제가 곧 반려다. 담당자가 아니면 저장은 신청이다.
@@ -869,7 +897,7 @@ function openForm(b){
   F.end.value=String(Math.min(Math.max(b.end!=null?b.end:10*60,OPEN+STEP),CLOSE));
   F.name.value=b.name||"";F.dept.value=b.dept||"";F.purpose.value=b.purpose||"";
   $("f-delete").hidden=!editing;disarm();formMsg("");hint();
-  $("dlg-form").showModal();(editing?F.purpose:F.name).focus();
+  purposeNoticed=!!editing;$("dlg-form").showModal();(editing?F.purpose:F.name).focus();
 }
 function readForm(){
   return {id:editing||"",room:F.room.value,date:F.date.value,start:Number(F.start.value),end:Number(F.end.value),
