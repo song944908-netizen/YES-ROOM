@@ -221,6 +221,20 @@ table.list{width:100%;border-collapse:collapse;min-width:520px}
 .mo-d:active{transform:scale(.9)}
 .mo-cell.today .mo-d{background:var(--accent);color:var(--on-accent);--ping:color-mix(in srgb,var(--accent) 50%,transparent);animation:ping 2.6s 3}
 .mo-list{display:flex;flex-direction:column;gap:3px;min-width:0}
+.mo-cell{position:relative}
+.mo-add{position:absolute;top:5px;right:5px;height:26px;min-width:26px;padding:0 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);
+  background:var(--surface);color:var(--accent);font:700 13px/1 var(--body,inherit);display:flex;align-items:center;justify-content:center;gap:0;cursor:pointer;
+  opacity:0;transform:scale(.55) rotate(-90deg);transition:opacity .18s,transform .28s var(--ease),background .18s,color .18s,box-shadow .18s,gap .22s var(--ease);z-index:1}
+.mo-add .i{font-size:17px;line-height:1;font-weight:600;transition:transform .28s var(--ease)}
+.mo-add .t{max-width:0;overflow:hidden;white-space:nowrap;transition:max-width .26s var(--ease)}
+.mo-cell:hover .mo-add,.mo-add:focus-visible{opacity:1;transform:none}
+.mo-add:hover,.mo-add:focus-visible{background:var(--accent);color:var(--on-accent);gap:4px;box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 35%,transparent)}
+.mo-add:hover .t,.mo-add:focus-visible .t{max-width:90px}
+.mo-add:hover .i{transform:rotate(90deg)}
+.mo-add:active{transform:scale(.92)}
+.mo-cell.can-add:hover{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 45%,transparent)}
+@media (hover:none){.mo-add{opacity:.9;transform:none}}
+@media (prefers-reduced-motion:reduce){.mo-add,.mo-add .i,.mo-add .t{transition:none}}
 .mo-chip{border:0;border-left:3px solid var(--rc);background:var(--rs);color:var(--ink);border-radius:5px;padding:2px 5px;font-size:12px;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.45;flex:none;transition:transform .15s,box-shadow .15s}
 .mo-chip b{font-weight:600;color:var(--rc);margin-right:4px}
 .mo-more{border:0;background:none;font-size:12px;color:var(--muted);cursor:pointer;text-align:left;padding:0 5px;text-decoration:underline;text-underline-offset:2px}
@@ -292,6 +306,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
   .mo-chip b{display:none}
   .mo-more{font-size:0;padding:0;text-decoration:none;pointer-events:none;line-height:1}
   .mo-more::after{content:attr(data-n);font-size:11px}
+  .mo-add{display:none}
   dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:24px 24px 0 0;overflow-x:hidden}
   .dlg{padding:20px 16px}
   .dayscale span:nth-child(2){display:none}
@@ -535,7 +550,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1216-2</p>
+<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1221-1</p>
 </div></div>
 
 <div id="print-area" aria-hidden="true"></div>
@@ -853,17 +868,21 @@ function monthView(){
   ["월","화","수","목","금","토","일"].forEach((w,i)=>g.append(el("div",{class:"mo-h"+(i===0?" c0":"")+(i===5?" sat":i===6?" sun":""),text:w})));
   for(let d=range[0],i=0;d<=range[1];d=addDays(d,1),i++){
     const list=state.week.filter(x=>x.date===d).sort((x,y)=>byStart(x,y)||x.room.localeCompare(y.room)),dt=parseYmd(d);
-    g.append(el("div",{class:"mo-cell"+(i%7===0?" c0":"")+(d.slice(0,7)!==cur?" out":"")+(d===today?" today":""),style:"--k:"+i,
+    // 담당자는 모든 날짜, 직원은 오늘 이후 날짜에만 바로 신청 버튼을 둔다.
+    const canAdd=!!db&&(state.admin||d>=today),label=state.admin?"예약 등록":"예약 신청";
+    g.append(el("div",{class:"mo-cell"+(i%7===0?" c0":"")+(d.slice(0,7)!==cur?" out":"")+(d===today?" today":"")+(canAdd?" can-add":""),style:"--k:"+i,
         onclick:ev=>{if(narrow()&&!ev.target.closest("button"))toDay(d)();}},
       el("button",{class:"mo-d",type:"button","aria-label":dayLabel(d)+" 시간표 보기, 예약 "+list.length+"건",
         text:(dt.getDate()===1||i===0)&&!narrow()?(dt.getMonth()+1)+"/"+dt.getDate():String(dt.getDate()),onclick:toDay(d)}),
+      canAdd&&!narrow()?el("button",{class:"mo-add",type:"button","aria-label":dayLabel(d)+" "+label,title:dayLabel(d)+" "+label,
+        onclick:()=>openForm({room:ROOMS[0].id,date:d,start:9*60,end:10*60})},el("span",{class:"i",text:"+"}),el("span",{class:"t",text:label})):null,
       el("div",{class:"mo-list"},list.slice(0,MAX).map(x=>el("button",{class:"mo-chip "+roomOf(x.room).cls+(pend(x)?" pend":""),type:"button",
         title:(pend(x)?"승인 대기 · ":"")+roomOf(x.room).name+" "+span(x)+" "+x.purpose+" ("+who(x)+")",onclick:()=>openBooking(x)},el("b",{text:hm(x.start)}),x.purpose)),
       list.length>MAX?el("button",{class:"mo-more",type:"button","data-n":"+"+(list.length-MAX),text:"+"+(list.length-MAX)+"건 더 보기",onclick:toDay(d)}):null)));
   }
   const legend=el("div",{class:"legend"},ROOMS.map(r=>el("span",{class:"rm "+r.cls},el("span",{class:"dot"}),r.name)),
     el("span",null,el("span",{class:"sw"}),"승인 대기"),
-    el("span",{text:state.admin?"날짜를 누르면 그날 시간표에서 예약을 등록합니다.":"날짜를 누르면 그날 시간표에서 예약을 신청합니다."}));
+    el("span",{text:narrow()?(state.admin?"날짜를 누르면 그날 시간표에서 예약을 등록합니다.":"날짜를 누르면 그날 시간표에서 예약을 신청합니다."):"날짜 칸에 마우스를 올려 + 를 누르면 바로 "+(state.admin?"등록":"신청")+"합니다. 날짜 숫자를 누르면 그날 시간표를 봅니다."}));
   return [el("section",{class:"card","aria-label":"월간 예약 현황"},legend,el("div",{class:"scroller"},g))];
 }
 function placeNow(){
