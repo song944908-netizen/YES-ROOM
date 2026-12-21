@@ -550,7 +550,7 @@ dl.info dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1221-1</p>
+<p class="sub" id="ver" style="text-align:center;font-size:12px">화면 버전 1221-2</p>
 </div></div>
 
 <div id="print-area" aria-hidden="true"></div>
@@ -792,6 +792,11 @@ function renderRooms(force){
 }
 function openBooking(b){if(state.admin)openForm(b);else openInfo(b);}
 
+function canAsk(date,start){
+  if(!db)return false;if(state.admin)return true;
+  const t=ymd(new Date());return date>t||(date===t&&(start==null||start>=nowMin()));
+}
+function canAskDay(date){if(!db)return false;if(state.admin)return true;const t=ymd(new Date());return date>t||(date===t&&nowMin()<CLOSE);}
 function dayView(){
   const date=state.date,manage=state.admin,list=state.week.filter(b=>b.date===date).sort(byStart);
   const slots=(CLOSE-OPEN)/STEP;
@@ -802,7 +807,7 @@ function dayView(){
   ROOMS.forEach(r=>{
     const lane=el("div",{class:"lane "+r.cls,style:"height:"+(slots*SLOT_H)+"px"});
     for(let i=0;i<slots;i++){const m=OPEN+i*STEP;
-      lane.append(db?el("button",{class:"slot",type:"button","aria-label":r.name+" "+hm(m)+(manage?" 예약 추가":" 예약 신청"),text:"+ "+hm(m)+(manage?" 예약":" 예약 신청"),
+      lane.append(canAsk(date,m)?el("button",{class:"slot",type:"button","aria-label":r.name+" "+hm(m)+(manage?" 예약 추가":" 예약 신청"),text:"+ "+hm(m)+(manage?" 예약":" 예약 신청"),
         onclick:()=>openForm({room:r.id,date,start:m,end:Math.min(m+60,CLOSE)})}):el("div",{class:"slot"}));}
     list.filter(b=>b.room===r.id).forEach(b=>{
       const s=Math.max(b.start,OPEN),e=Math.min(b.end,CLOSE);if(e<=s)return;
@@ -825,7 +830,7 @@ function dayView(){
         el("td",{text:b.name}),el("td",{text:b.dept}));})));
   }
   const listCard=el("section",{class:"card"},el("div",{class:"list-wrap"},table),
-    list.length?null:el("p",{class:"empty",text:manage?"이 날은 예약이 없습니다. 시간표의 빈 칸을 누르거나 '새 예약'으로 등록하세요.":db?"이 날은 예약이 없습니다. 시간표의 빈 칸을 누르거나 '예약 신청'으로 신청하세요.":"이 날은 예약이 없습니다."}));
+    list.length?null:el("p",{class:"empty",text:!manage&&db&&!canAskDay(date)?"지난 날짜라 예약을 신청할 수 없습니다.":manage?"이 날은 예약이 없습니다. 시간표의 빈 칸을 누르거나 '새 예약'으로 등록하세요.":db?"이 날은 예약이 없습니다. 시간표의 빈 칸을 누르거나 '예약 신청'으로 신청하세요.":"이 날은 예약이 없습니다."}));
   return [grid,listCard];
 }
 
@@ -839,7 +844,7 @@ function weekView(){
       list.map(b=>el("button",{class:"chip "+roomOf(b.room).cls+(pend(b)?" pend":""),type:"button",onclick:()=>openBooking(b)},
         el("span",{class:"t"},waitTag(b),roomOf(b.room).name+" "+span(b)),el("span",{class:"p",text:b.purpose}),el("span",{class:"w",text:who(b)}))),
       list.length?null:el("span",{class:"none-t",text:"예약 없음"}),
-      db?el("button",{class:"add",type:"button","aria-label":dayLabel(d)+(manage?" 예약 추가":" 예약 신청"),text:manage?"+ 예약":"+ 예약 신청",onclick:()=>openForm({room:ROOMS[0].id,date:d,start:9*60,end:10*60})}):null);
+      canAskDay(d)?el("button",{class:"add",type:"button","aria-label":dayLabel(d)+(manage?" 예약 추가":" 예약 신청"),text:manage?"+ 예약":"+ 예약 신청",onclick:()=>openForm({room:ROOMS[0].id,date:d,start:9*60,end:10*60})}):null);
   }))];
   const g=el("div",{class:"week"});
   g.append(el("div",{class:"c0 r0","aria-hidden":"true"}));
@@ -854,7 +859,7 @@ function weekView(){
         list.map(b=>el("button",{class:"chip"+(pend(b)?" pend":""),type:"button",onclick:()=>openBooking(b)},
           el("span",{class:"t"},waitTag(b),span(b)),el("span",{class:"p",text:b.purpose}),el("span",{class:"w",text:who(b)}))));
       if(!list.length)cell.append(el("span",{class:"none-t",text:"예약 없음"}));
-      if(db)cell.append(el("button",{class:"add",type:"button","aria-label":dayLabel(d)+" "+r.name+(manage?" 예약 추가":" 예약 신청"),text:manage?"+ 예약":"+ 예약 신청",
+      if(canAskDay(d))cell.append(el("button",{class:"add",type:"button","aria-label":dayLabel(d)+" "+r.name+(manage?" 예약 추가":" 예약 신청"),text:manage?"+ 예약":"+ 예약 신청",
         onclick:()=>openForm({room:r.id,date:d,start:9*60,end:10*60})}));
       g.append(cell);
     });
@@ -869,7 +874,7 @@ function monthView(){
   for(let d=range[0],i=0;d<=range[1];d=addDays(d,1),i++){
     const list=state.week.filter(x=>x.date===d).sort((x,y)=>byStart(x,y)||x.room.localeCompare(y.room)),dt=parseYmd(d);
     // 담당자는 모든 날짜, 직원은 오늘 이후 날짜에만 바로 신청 버튼을 둔다.
-    const canAdd=!!db&&(state.admin||d>=today),label=state.admin?"예약 등록":"예약 신청";
+    const canAdd=canAskDay(d),label=state.admin?"예약 등록":"예약 신청";
     g.append(el("div",{class:"mo-cell"+(i%7===0?" c0":"")+(d.slice(0,7)!==cur?" out":"")+(d===today?" today":"")+(canAdd?" can-add":""),style:"--k:"+i,
         onclick:ev=>{if(narrow()&&!ev.target.closest("button"))toDay(d)();}},
       el("button",{class:"mo-d",type:"button","aria-label":dayLabel(d)+" 시간표 보기, 예약 "+list.length+"건",
@@ -947,6 +952,7 @@ $("form").addEventListener("submit",async ev=>{
   if(!b.purpose){formMsg("회의 목적을 적으세요.");F.purpose.focus();return;}
   const admin=state.admin;
   if(!admin&&b.date<ymd(new Date())){formMsg("지난 날짜는 신청할 수 없습니다.");F.date.focus();return;}
+  if(!admin&&b.date===ymd(new Date())&&b.start<nowMin()){formMsg("이미 지난 시간은 신청할 수 없습니다. 시작 시간을 바꾸세요.");F.start.focus();return;}
   setBusy(true);
   try{
     // 저장 직전에 그 날짜의 예약을 서버에서 다시 읽어 겹침을 확인한다.
